@@ -216,6 +216,10 @@
   .sched td.col-today:not(:first-child), .sched th.col-today{box-shadow:inset 0 0 0 999px rgba(240,78,35,.10)}
   .sched th.col-today{color:var(--accent-soft-ink)}
   .schedmeta{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:10px 2px 0; font-size:12px; color:var(--muted)}
+  .calhead.schedhead{margin-bottom:0}
+  .calhead.schedhead h2{flex:0 0 auto}
+  .weeksel{flex:1; min-width:0; width:auto; background:var(--surface2); border:1px solid var(--line2);
+    color:var(--ink); border-radius:9px; padding:8px 10px; font-weight:700; font-size:13.5px}
 
   /* ---------- shifts ---------- */
   .shift{border:1px solid var(--line); border-radius:11px; padding:11px 13px; margin-bottom:9px; background:var(--surface)}
@@ -414,24 +418,8 @@ let ready = false;
 { const n = new Date(); calY = n.getFullYear(); calM = n.getMonth(); }
 
 // ---------- team schedule ----------
-// This week's schedule ships with the page (from the manager's upload);
-// managers can publish newer weeks from the Schedule tab, which stores
-// them in the shared board (settings/schedule — manager-only writes).
-const EMBEDDED_SCHEDULE = {
-  weekStart: "2026-09-06",
-  rows: [
-    {name:"Aaron Hayslett", role:"General Manager", shifts:["Off","8:00 AM–4:30 PM","2:00 PM–9:30 PM","8:00 AM–4:30 PM","2:00 PM–9:30 PM","8:00 AM–4:30 PM","1:00 PM–5:00 PM"]},
-    {name:"Daniel Garrett", role:"Co Manager", shifts:["8:00 AM–4:30 PM","8:00 AM–4:30 PM","Off","2:00 PM–9:30 PM","Off","2:00 PM–9:30 PM","8:00 AM–4:30 PM"]},
-    {name:"Ashley Dean", role:"Lead", shifts:["Off","2:00 PM–9:30 PM","8:00 AM–4:30 PM","2:00 PM–9:30 PM","Time Off","Time Off","8:00 AM–4:30 PM"]},
-    {name:"Ibet Morales", role:"Lead", shifts:["2:00 PM–9:30 PM","2:00 PM–9:30 PM","Off","Off","8:00 AM–4:30 PM","9:00 AM–5:00 PM","2:00 PM–9:30 PM"]},
-    {name:"Bryce Aguiar", role:"Budtender", shifts:["3:00 PM–9:30 PM","Off","Off","12:00 PM–7:00 PM","8:00 AM–3:00 PM","3:00 PM–9:30 PM","Off"]},
-    {name:"Cassandra Bates", role:"Budtender", shifts:["Off","8:00 AM–3:00 PM","3:00 PM–9:30 PM","Off","8:00 AM–3:00 PM","3:00 PM–9:30 PM","Off"]},
-    {name:"Elizabeth Boutin", role:"Budtender", shifts:["Time Off","Time Off","2:00 PM–9:30 PM","8:00 AM–4:30 PM","9:00 AM–5:00 PM","8:00 AM–4:30 PM","2:00 PM–9:30 PM"]},
-    {name:"Julieanne Cabrera", role:"Budtender", shifts:["8:00 AM–3:00 PM","Time Off","8:00 AM–3:00 PM","Time Off","3:00 PM–9:30 PM","Off","3:00 PM–9:30 PM"]},
-    {name:"Kason Spurlock", role:"Budtender", shifts:["8:00 AM–3:00 PM","3:00 PM–9:30 PM","Off","Off","Off","8:00 AM–3:00 PM","8:00 AM–3:00 PM"]},
-    {name:"Serena Yancey", role:"Budtender", shifts:["3:00 PM–9:30 PM","Off","8:00 AM–3:00 PM","Time Off","Time Off","Time Off","Time Off"]}
-  ]
-};
+// Schedules live on the shared board only (settings/schedule-<week>,
+// manager-only writes) — one document per week, all weeks kept.
 let schedules = [];          // published schedules, one per week, sorted by weekStart
 let selSchedWeek = null;     // week the viewer is looking at (null = auto)
 let dayCounts = {};          // shared per-day time-off counts (meta/daycounts)
@@ -454,12 +442,20 @@ function defaultSchedWeek(){
   if(cur) return cur.weekStart;
   const up = schedules.find(s => s.weekStart > t);
   if(up) return up.weekStart;
-  return schedules.length ? schedules[schedules.length - 1].weekStart : EMBEDDED_SCHEDULE.weekStart;
+  return schedules[schedules.length - 1].weekStart;
 }
 function currentSchedule(){
-  if(!schedules.length) return EMBEDDED_SCHEDULE;
+  if(!schedules.length) return null;
   const w = selSchedWeek || defaultSchedWeek();
   return schedules.find(s => s.weekStart === w) || schedules[schedules.length - 1];
+}
+function weekLabel(s){
+  const end = addDaysStr(s.weekStart, 6);
+  const t = todayStr();
+  const tag = (s.weekStart <= t && t <= end) ? " · This week"
+    : (s.weekStart > t && s.weekStart <= addDaysStr(t, 7)) ? " · Next week"
+    : (end < t ? " · Past" : "");
+  return fmtDay(s.weekStart) + " – " + fmtDay(end) + tag;
 }
 function schedCellKind(cell){
   const c = String(cell||"").trim().toLowerCase();
@@ -473,7 +469,7 @@ function serializeSchedule(s){
   ).join("\n");
 }
 function scheduledFor(ds){
-  const s = weekScheduleFor(ds) || (!schedules.length ? EMBEDDED_SCHEDULE : null);
+  const s = weekScheduleFor(ds);
   if(!s) return null;
   const ws = parseDate(s.weekStart), d = parseDate(ds);
   if(!ws || !d) return null;
@@ -624,6 +620,7 @@ function subscribe(){
       if(!byWeek[data.weekStart] || d.id !== "schedule") byWeek[data.weekStart] = entry;
     });
     schedules = Object.values(byWeek).sort((a,b) => String(a.weekStart).localeCompare(String(b.weekStart)));
+    if(selSchedWeek && !schedules.some(x => x.weekStart === selSchedWeek)) selSchedWeek = null;
     afterData();
   }, onErr));
   unsubs.push(db.collection("shifts").onSnapshot(s => {
@@ -772,7 +769,7 @@ function render(){
   if(offline){
     html += `<div class="banner warn"><span>📴</span><div><b>Setup mode.</b> Firebase isn't configured yet, so this copy isn't connected to the shared team board — anything you enter is saved on this device only.</div></div>`;
   }
-  if(bannerMsg) html += `<div class="banner bad"><span>⚠️</span><div>${esc(bannerMsg)}</div></div>`;
+  if(bannerMsg) html += `<div class="banner bad"><span>⚠️</span><div>${esc(bannerMsg)} <button class="linkbtn" data-dismissbanner>Dismiss</button></div></div>`;
   if(!ready) html += `<div class="empty">Loading the team board…</div>`;
   if(curTab === "request")  html += viewRequestForm();
   if(curTab === "calendar") html += viewCalendar();
@@ -874,7 +871,7 @@ function knownNames(){
   const s = new Set();
   requests.forEach(r => { if(r.name) s.add(cleanName(r.name)); });
   shifts.forEach(x => { if(x.name) s.add(cleanName(x.name)); if(x.claimedBy) s.add(cleanName(x.claimedBy)); });
-  (currentSchedule().rows||[]).forEach(r => { if(r.name) s.add(cleanName(r.name)); });
+  schedules.forEach(w => (w.rows||[]).forEach(r => { if(r.name) s.add(cleanName(r.name)); }));
   return Array.from(s).filter(Boolean).sort();
 }
 
@@ -926,10 +923,51 @@ function viewCalendar(){
 }
 
 // ===== Tab: schedule =====
+function schedEditorCard(sched){
+  if(!isManager) return "";
+  const today = todayStr();
+  const thisSunday = addDaysStr(today, -parseDate(today).getDay());
+  const defWeek = schedWeekDraft != null ? schedWeekDraft : (sched ? sched.weekStart : thisSunday);
+  const defRows = schedDraft != null ? schedDraft : (sched ? serializeSchedule(sched) : "");
+  return `
+  <div class="card">
+    <details class="past" ${schedEditorOpen || !sched ? "open" : ""} id="sc-editor">
+      <summary>Add or update a week (managers)</summary>
+      <div class="hint" style="margin-top:8px">Each week is stored separately — every week you publish is added to the week menu above, so the team can flip between them.</div>
+      <div class="field" style="margin-top:12px">
+        <label for="sc-pdf">Import from the schedule PDF</label>
+        <div class="hint" style="margin-bottom:6px">Pick the weekly schedule PDF — the week and every row below fill in automatically. Check them over, then Publish.</div>
+        <input id="sc-pdf" type="file" accept=".pdf,application/pdf">
+      </div>
+      <div class="field">
+        <label for="sc-week">Week starting (Sunday)</label>
+        <input id="sc-week" type="date" value="${esc(defWeek)}">
+      </div>
+      <div class="field">
+        <label for="sc-text">Schedule rows</label>
+        <div class="hint" style="margin-bottom:6px">One line per person: Name | Role | Sun | Mon | Tue | Wed | Thu | Fri | Sat.
+          Pasting straight from Excel (tab-separated) works too. Use “Off” or “Time Off” for non-working days.</div>
+        <textarea id="sc-text" rows="12" style="font-size:12.5px; white-space:pre; overflow-x:auto">${esc(defRows)}</textarea>
+      </div>
+      <button class="btn primary" id="sc-publish">Publish this week to the team</button>
+      ${sched && sched.docId ? `<div style="margin-top:12px"><button class="linkbtn" id="sc-del">Delete the week of ${esc(fmtDay(sched.weekStart))} from the board</button></div>` : ""}
+    </details>
+  </div>`;
+}
 function viewSchedule(){
   const sched = currentSchedule();
-  const ws = parseDate(sched.weekStart);
   const today = todayStr();
+  if(!sched){
+    return `
+    <div class="card">
+      <h2>Team schedule</h2>
+      <p class="lead">No weeks are on the board yet.</p>
+      <div class="empty">${isManager
+        ? "Import a schedule PDF below and hit Publish — each published week appears here in a week menu the whole team can browse."
+        : "Your managers haven't published a schedule yet — check back soon."}</div>
+    </div>${schedEditorCard(null)}`;
+  }
+  const ws = parseDate(sched.weekStart);
   const DOWS = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
   const dayHeads = [];
   for(let i=0;i<7;i++){
@@ -938,22 +976,19 @@ function viewSchedule(){
   }
   const rows = (Array.isArray(sched.rows) ? sched.rows : []).slice(0,60);
   const weekEnd = dayHeads[6].ds;
-  const fromBoard = !!sched.docId;
   const idx = schedules.findIndex(s => s.weekStart === sched.weekStart);
   const hasPrev = idx > 0, hasNext = idx >= 0 && idx < schedules.length - 1;
-  const t = todayStr();
-  const weekTag = (sched.weekStart <= t && t <= weekEnd) ? "This week"
-    : sched.weekStart === addDaysStr(t, 7 - parseDate(t).getDay()) ? "Next week" : "";
   return `
   <div class="card">
-    <div class="calhead">
-      <h2>Team schedule</h2>
-      ${schedules.length > 1 ? `
+    <h2 style="font-size:17px">Team schedule</h2>
+    <div class="calhead schedhead" style="margin-top:9px">
       <button class="navbtn" id="sc-prev" aria-label="Earlier week" ${hasPrev?"":"disabled"}>‹</button>
-      <button class="navbtn" id="sc-next" aria-label="Later week" ${hasNext?"":"disabled"}>›</button>` : ""}
+      <select id="sc-weeksel" class="weeksel" aria-label="Pick a week">
+        ${schedules.map(s => `<option value="${esc(s.weekStart)}" ${s.weekStart===sched.weekStart?"selected":""}>${esc(weekLabel(s))}</option>`).join("")}
+      </select>
+      <button class="navbtn" id="sc-next" aria-label="Later week" ${hasNext?"":"disabled"}>›</button>
     </div>
-    <p class="lead" style="margin-top:2px">Week of ${esc(fmtDay(sched.weekStart))} – ${esc(fmtDay(weekEnd))}${weekTag ? ` · <b>${weekTag}</b>` : ""}${schedules.length > 1 ? ` · ${schedules.length} weeks on the board` : ""}</p>
-    <div class="schedwrap">
+    <div class="schedwrap" style="margin-top:11px">
       <table class="sched">
         <thead><tr>
           <th>Team member</th>
@@ -973,36 +1008,12 @@ function viewSchedule(){
       </table>
     </div>
     <div class="schedmeta">
-      ${fromBoard
-        ? `<span>Updated by ${esc(sched.by || "a manager")} ${ago(sched.updatedAt)}</span>`
-        : `<span>From the schedule your manager uploaded for this week.</span>`}
+      <span>Updated by ${esc(sched.by || "a manager")} ${ago(sched.updatedAt)}</span>
       <span>“Time Off” cells are highlighted.</span>
-      ${isManager && fromBoard ? `<button class="linkbtn" id="sc-del">Remove this week</button>` : ""}
+      <span>${schedules.length} week${schedules.length===1?"":"s"} on the board</span>
     </div>
   </div>
-  ${isManager ? `
-  <div class="card">
-    <details class="past" ${schedEditorOpen ? "open" : ""} id="sc-editor">
-      <summary>Add or update a week (managers)</summary>
-      <div class="hint" style="margin-top:8px">Each week is stored separately — publishing next week keeps this week on the board too.</div>
-      <div class="field" style="margin-top:12px">
-        <label for="sc-pdf">Import from the schedule PDF</label>
-        <div class="hint" style="margin-bottom:6px">Pick the weekly schedule PDF — the week and every row below fill in automatically. Check them over, then Publish.</div>
-        <input id="sc-pdf" type="file" accept=".pdf,application/pdf">
-      </div>
-      <div class="field">
-        <label for="sc-week">Week starting (Sunday)</label>
-        <input id="sc-week" type="date" value="${esc(schedWeekDraft != null ? schedWeekDraft : sched.weekStart)}">
-      </div>
-      <div class="field">
-        <label for="sc-text">Schedule rows</label>
-        <div class="hint" style="margin-bottom:6px">One line per person: Name | Role | Sun | Mon | Tue | Wed | Thu | Fri | Sat.
-          Pasting straight from Excel (tab-separated) works too. Use “Off” or “Time Off” for non-working days.</div>
-        <textarea id="sc-text" rows="12" style="font-size:12.5px; white-space:pre; overflow-x:auto">${esc(schedDraft != null ? schedDraft : serializeSchedule(sched))}</textarea>
-      </div>
-      <button class="btn primary" id="sc-publish">Publish schedule to the team</button>
-    </details>
-  </div>` : ""}`;
+  ${schedEditorCard(sched)}`;
 }
 async function publishSchedule(){
   const week = document.getElementById("sc-week").value;
@@ -1016,23 +1027,32 @@ async function publishSchedule(){
     rows.push({ name: cleanName(parts[0]), role: cleanText(parts[1], 30), shifts: parts.slice(2, 9).map(c => cleanText(c, 30)) });
   }
   if(!rows.length){ toast("Add at least one person."); return; }
+  if(!offline && !isManager){
+    showBanner("Publishing needs a manager sign-in. Tap your name (top right) → Manager sign-in, then publish again.");
+    return;
+  }
   try{
     await db.doc("settings/schedule-" + week).set({ weekStart: week, rows, updatedAt: new Date().toISOString(), by: me || "Manager" });
     schedDraft = null; schedWeekDraft = null;
     selSchedWeek = week;
-    toast("Week of " + fmtDay(week) + " published — the whole team sees it now.");
+    schedEditorOpen = false;
+    bannerMsg = "";
+    toast("Week of " + fmtDay(week) + " published — it's in the week menu now.");
     render();
-  }catch(e){ dbError(e, "Couldn't publish the schedule (manager access needed)"); }
+  }catch(e){
+    showBanner("The schedule did NOT publish. Make sure you're signed in as a manager (name button → Manager sign-in) and try again.");
+    dbError(e, "Couldn't publish the schedule");
+  }
 }
 async function deleteScheduleWeek(){
   const sched = currentSchedule();
-  if(!sched.docId) return;
-  if(!confirm("Remove the week of " + fmtDay(sched.weekStart) + " from the board?")) return;
+  if(!sched || !sched.docId) return;
+  if(!confirm("Delete the week of " + fmtDay(sched.weekStart) + " from the board? The team will no longer see it.")) return;
   try{
     await db.doc("settings/" + sched.docId).delete();
     selSchedWeek = null;
-    toast("Week removed.");
-  }catch(e){ dbError(e, "Couldn't remove it (manager access needed)"); }
+    toast("Week of " + fmtDay(sched.weekStart) + " deleted.");
+  }catch(e){ dbError(e, "Couldn't delete it (manager access needed)"); }
 }
 
 // ---------- schedule PDF import (pdf.js) ----------
@@ -1152,11 +1172,12 @@ function reqCard(r, opts){
     ${r.reason ? `<div class="reason">“${esc(r.reason)}”</div>` : ""}
     ${d && d.status ? `<div class="meta">${d.status === "approved" ? "Approved" : "Denied"} by ${esc(d.by || "manager")} ${ago(d.at)}${d.note ? ` — “${esc(d.note)}”` : ""}</div>`
       : `<div class="meta">Requested ${ago(r.createdAt)}</div>`}
-    ${(canDecide || canCancel || (isManager && st !== "pending" && !r.cancelled)) ? `<div class="acts">
+    ${(canDecide || canCancel || isManager || mine) ? `<div class="acts">
       ${canDecide ? `<button class="btn good sm" data-approve="${esc(r.id)}">Approve</button>
                      <button class="btn bad sm" data-deny="${esc(r.id)}">Deny</button>` : ""}
       ${isManager && (st === "approved" || st === "denied") ? `<button class="linkbtn" data-revert="${esc(r.id)}">Revert to pending</button>` : ""}
       ${canCancel ? `<button class="linkbtn" data-cancel="${esc(r.id)}">Cancel my request</button>` : ""}
+      ${(isManager || mine) ? `<button class="linkbtn" data-delreq="${esc(r.id)}" style="color:var(--bad)">Delete</button>` : ""}
     </div>` : ""}
     ${openNoteFor === r.id ? `<div class="notebox">
       <label for="note-${esc(r.id)}">Note to ${esc(firstName(r.name))} <span class="hint">(optional)</span></label>
@@ -1231,6 +1252,7 @@ function viewShifts(){
         ${isManager && state === "awaiting" ? `<button class="btn good sm" data-confirmswap="${esc(s.id)}">Confirm swap</button>` : ""}
         ${mineOffer && !s.claimedBy ? `<button class="linkbtn" data-unpost="${esc(s.id)}">Take it down</button>` : ""}
         ${isManager && s.claimedBy ? `<button class="linkbtn" data-unclaim="${esc(s.id)}">Undo pickup</button>` : ""}
+        ${(isManager || mineOffer) ? `<button class="linkbtn" data-delshift="${esc(s.id)}" style="color:var(--bad)">Delete</button>` : ""}
       </div>
     </div>`;
   };
@@ -1312,18 +1334,28 @@ function wire(root){
   root.querySelectorAll("[data-confirm]").forEach(b => b.addEventListener("click", () => decide(b.dataset.confirm, openNoteKind)));
   root.querySelectorAll("[data-revert]").forEach(b => b.addEventListener("click", () => revert(b.dataset.revert)));
   root.querySelectorAll("[data-cancel]").forEach(b => b.addEventListener("click", () => cancelRequest(b.dataset.cancel)));
+  root.querySelectorAll("[data-delreq]").forEach(b => b.addEventListener("click", () => deleteRequest(b.dataset.delreq)));
+  root.querySelectorAll("[data-delshift]").forEach(b => b.addEventListener("click", () => deleteShift(b.dataset.delshift)));
   const ex = root.querySelector("#exportCsv");
   if(ex) ex.addEventListener("click", exportCsv);
   // schedule week navigation
+  const pickWeek = w => { selSchedWeek = w; schedDraft = null; schedWeekDraft = null; render(); };
+  const scSel = root.querySelector("#sc-weeksel");
+  if(scSel) scSel.addEventListener("change", e => pickWeek(e.target.value));
   const scPrev = root.querySelector("#sc-prev");
   if(scPrev){
-    const cur = currentSchedule();
-    const idx = schedules.findIndex(s => s.weekStart === cur.weekStart);
-    scPrev.addEventListener("click", () => { if(idx > 0){ selSchedWeek = schedules[idx-1].weekStart; render(); } });
-    root.querySelector("#sc-next").addEventListener("click", () => { if(idx < schedules.length-1){ selSchedWeek = schedules[idx+1].weekStart; render(); } });
+    const nav = dir => {
+      const cur = currentSchedule(); if(!cur) return;
+      const i = schedules.findIndex(s => s.weekStart === cur.weekStart);
+      const j = i + dir;
+      if(j >= 0 && j < schedules.length) pickWeek(schedules[j].weekStart);
+    };
+    scPrev.addEventListener("click", () => nav(-1));
+    root.querySelector("#sc-next").addEventListener("click", () => nav(1));
   }
   const scDel = root.querySelector("#sc-del");
   if(scDel) scDel.addEventListener("click", deleteScheduleWeek);
+  root.querySelectorAll("[data-dismissbanner]").forEach(b => b.addEventListener("click", () => { bannerMsg = ""; render(); }));
   // schedule editor
   const scp = root.querySelector("#sc-publish");
   if(scp){
@@ -1443,6 +1475,26 @@ async function cancelRequest(id){
   }
   catch(e){ dbError(e, "Couldn't cancel"); }
 }
+async function deleteRequest(id){
+  const r = requests.find(x => x.id === id); if(!r) return;
+  const whose = me && r.name === me ? "your" : firstName(r.name) + "'s";
+  if(!confirm("Permanently delete " + whose + " " + fmtRange(r) + " request? This can't be undone.")) return;
+  const st = statusOf(r);
+  try{
+    await db.doc("requests/" + id).delete();
+    if(isManager){ try{ await db.doc("decisions/" + id).delete(); }catch(e){} }
+    if(st === "pending" || st === "approved") bumpDays(expandDays(r.start, r.end), -1);
+    toast("Request deleted.");
+  }catch(e){ dbError(e, "Couldn't delete it"); }
+}
+async function deleteShift(id){
+  const s = shifts.find(x => x.id === id); if(!s) return;
+  if(!confirm("Permanently delete the " + fmtDay(s.date) + " shift post? This can't be undone.")) return;
+  try{
+    await db.doc("shifts/" + id).delete();
+    toast("Shift post deleted.");
+  }catch(e){ dbError(e, "Couldn't delete it"); }
+}
 async function postShift(){
   if(needName()) return;
   const { date, startTime, endTime } = shiftForm;
@@ -1452,6 +1504,7 @@ async function postShift(){
   const body = {
     name: me, date,
     startTime, endTime,
+    ownerUid: (!offline && auth && auth.currentUser) ? auth.currentUser.uid : "local",
     note: cleanText(shiftForm.note, 200),
     createdAt: new Date().toISOString(),
     cancelled: false, claimedBy: "", claimedAt: ""
@@ -1639,7 +1692,7 @@ function openDay(ds){
       <div class="dates">${esc(fmtTime(s.startTime))}–${esc(fmtTime(s.endTime))}</div></div>`).join("") : ""}
   `, ov => {
     // approve/deny inside the sheet routes through the main handlers
-    ov.querySelectorAll("[data-approve],[data-deny],[data-cancel],[data-revert]").forEach(b => {
+    ov.querySelectorAll("[data-approve],[data-deny],[data-cancel],[data-revert],[data-delreq]").forEach(b => {
       b.addEventListener("click", () => { ov.remove();
         curTab = "requests";
         $$(".tab").forEach(t => t.setAttribute("aria-selected", String(t.dataset.tab === "requests")));
@@ -1647,6 +1700,7 @@ function openDay(ds){
         if(b.dataset.deny){ openNoteFor = b.dataset.deny; openNoteKind = "deny"; }
         if(b.dataset.cancel) cancelRequest(b.dataset.cancel);
         if(b.dataset.revert) revert(b.dataset.revert);
+        if(b.dataset.delreq) deleteRequest(b.dataset.delreq);
         render(); focusNote();
       });
     });
