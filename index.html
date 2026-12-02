@@ -1013,12 +1013,19 @@ function subscribe(){
   if(locked){
     // removed from the team: nothing else is loaded onto this device
     requests = []; decisions = {}; shifts = []; schedules = []; promos = []; dayCounts = {};
-    goals = {}; goalPattern = null;
+    goals = {}; goalPattern = null; goalFeeds = {}; goalFeedPattern = null;
     promoImgCache = {};
     updateBadges(); render();
     return;
   }
   unsubs.push(db.collection("promos").onSnapshot(s => {
+    const feeds = {}; let feedPat = null;
+    s.docs.forEach(d => {
+      if(!d.exists) return;
+      if(d.id === "goalpattern") feedPat = parseGoalPattern(d.data());
+      else if(GOAL_FEED_ID_RE.test(d.id)){ const g = parseGoalDoc(d.id.slice(9), d.data()); if(g) feeds[g.month] = g; }
+    });
+    goalFeeds = feeds; goalFeedPattern = feedPat;
     const all = s.docs.filter(d => d.exists).map(d => ({ id: d.id, ...(d.data()||{}) }))
       .filter(p => DATE_RE.test(String(p.date)) && Array.isArray(p.lines));
     const cut = promoCutoff();
@@ -1534,8 +1541,25 @@ async function deleteScheduleWeek(){
 // Monthly sales goal. settings/goal-YYYY-MM holds the goal, each day's sales
 // and any closed days; settings/goalpattern holds how the week's sales usually
 // split across weekdays, so busy days carry a bigger share of what's left.
-// (Both are manager-only writes; the numbers are entered or pasted in by a manager.)
+// A nightly job fills in each day's sales from Flowhub. Where the board only lets
+// managers write settings/*, that job writes the same shapes to
+// promos/goalfeed-YYYY-MM and promos/goalpattern instead; both places are read here.
 const GOAL_ID_RE = /^goal-\d{4}-(0[1-9]|1[0-2])$/;
+const GOAL_FEED_ID_RE = /^goalfeed-\d{4}-(0[1-9]|1[0-2])$/;
+let goalFeeds = {};          // "YYYY-MM" -> { sales, updatedAt, by } from the nightly job
+let goalFeedPattern = null;
+function goalFor(ym){ // the manager's record with the nightly feed laid over it (Flowhub's number wins for a day it has)
+  const g = goals[ym] || { month: ym, goal: 0, sales: {}, closed: [], updatedAt: "", by: "" };
+  const f = goalFeeds[ym];
+  if(!f) return g;
+  const newer = String(f.updatedAt) > String(g.updatedAt);
+  return { month: ym, goal: g.goal, closed: g.closed, sales: Object.assign({}, g.sales, f.sales),
+    updatedAt: newer ? f.updatedAt : g.updatedAt, by: newer ? f.by : g.by };
+}
+function activePattern(){
+  if(goalPattern && goalFeedPattern) return String(goalFeedPattern.updatedAt) > String(goalPattern.updatedAt) ? goalFeedPattern : goalPattern;
+  return goalPattern || goalFeedPattern;
+}
 const DOW3 = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 let goals = {};           // "YYYY-MM" -> { month, goal, sales:{date:dollars}, closed:[date], updatedAt, by }
 let goalPattern = null;   // { weights:[7, Sun..Sat], basis, updatedAt, by }
@@ -1574,8 +1598,9 @@ function shiftMonth(ym, by){
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
 }
 function goalStats(ym){
-  const g = goals[ym] || { goal: 0, sales: {}, closed: [] };
-  const w = goalPattern ? goalPattern.weights : [1,1,1,1,1,1,1];
+  const g = goalFor(ym);
+  const pat = activePattern();
+  const w = pat ? pat.weights : [1,1,1,1,1,1,1];
   const today = todayStr();
   const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
   const days = monthDays(ym).map(ds => {
@@ -1596,7 +1621,7 @@ function goalStats(ym){
   const doneW = sum(past.filter(d => d.actual != null), d => d.wt);
   const todayD = days.find(d => d.isToday) || null;
   return { g, days, past, left, mtd, base, need, missing, paceBy, todayD,
-    goal: g.goal, hasPattern: !!goalPattern,
+    goal: g.goal, hasPattern: !!pat,
     avgNeed: left.length ? need / left.length : 0,
     diff: base - paceBy,
     projected: doneW > 0 ? base + (base / doneW) * leftW : null,
@@ -1673,6 +1698,7 @@ function viewGoal(){
     </div>`;
   }
   // weekday pattern
+  const goalPattern = activePattern();
   if(goalPattern){
     const w = goalPattern.weights, tot = w.reduce((a, b) => a + b, 0), max = Math.max.apply(null, w), tdow = new Date().getDay();
     html += `<div class="card"><h2>Our busiest days</h2>
@@ -1685,7 +1711,7 @@ function viewGoal(){
   if(isManager){
     const today = todayStr();
     const defDate = goalDraft.date || (st.missing[0] && st.missing[0].ds) || (ym === today.slice(0, 7) ? addDaysStr(today, today.slice(8) === "01" ? 0 : -1) : monthDays(ym)[0]);
-    const dayG = goals[defDate.slice(0, 7)];
+    const dayG = goalFor(defDate.slice(0, 7));
     const defAmt = goalDraft.amount !== "" ? goalDraft.amount : (dayG && typeof dayG.sales[defDate] === "number" ? String(dayG.sales[defDate]) : "");
     const defClosed = goalDraft.date ? goalDraft.closed : !!(dayG && dayG.closed.includes(defDate));
     html += `<div class="card">
@@ -1699,7 +1725,8 @@ function viewGoal(){
         </div>
       </div>
       <div class="field">
-        <label for="g-date">Add or fix a day's sales <span class="hint">(or mark a day closed, past or upcoming)</span></label>
+        <label for="g-date">Add a day's sales <span class="hint">(or mark a day closed, past or upcoming)</span></label>
+        <div class="hint" style="margin-bottom:6px">Sales normally fill in on their own each night from Flowhub. Anything typed here covers a day the nightly update missed; once Flowhub's number for that day arrives, it takes over.</div>
         <div class="grid2" style="gap:8px">
           <input id="g-date" type="date" value="${esc(defDate)}" aria-label="Day">
           <input id="g-amt" inputmode="decimal" placeholder="Sales that day, e.g. 8,420" value="${esc(defAmt)}" aria-label="Sales amount" ${defClosed ? "disabled" : ""}>
@@ -2204,7 +2231,7 @@ function wire(root){
     root.querySelector("#g-goal").addEventListener("input", e => { goalDraft.goal = e.target.value; });
     root.querySelector("#g-savegoal").addEventListener("click", saveGoalAmount);
     root.querySelector("#g-date").addEventListener("change", e => { goalDraft = Object.assign({}, goalDraft, { date: e.target.value, amount: "", closed: false }); goalDraft.date = e.target.value;
-      const g = goals[String(e.target.value).slice(0, 7)]; goalDraft.closed = !!(g && g.closed.includes(e.target.value)); goalEditorOpen = true; render(); });
+      const g = goalFor(String(e.target.value).slice(0, 7)); goalDraft.closed = !!(g && g.closed.includes(e.target.value)); goalEditorOpen = true; render(); });
     root.querySelector("#g-amt").addEventListener("input", e => { goalDraft.amount = e.target.value; if(!goalDraft.date) goalDraft.date = root.querySelector("#g-date").value; });
     root.querySelector("#g-closed").addEventListener("change", e => { goalDraft.date = root.querySelector("#g-date").value; goalDraft.closed = e.target.checked; goalEditorOpen = true; render(); });
     root.querySelector("#g-saveday").addEventListener("click", saveGoalDay);
@@ -2212,7 +2239,7 @@ function wire(root){
     root.querySelector("#g-import").addEventListener("click", importGoalPaste);
     root.querySelectorAll("[data-gday]").forEach(b => b.addEventListener("click", () => {
       const ds = b.dataset.gday;
-      const g = goals[ds.slice(0, 7)];
+      const g = goalFor(ds.slice(0, 7));
       goalDraft = Object.assign({}, goalDraft, { date: ds, amount: "", closed: !!(g && g.closed.includes(ds)) });
       goalEditorOpen = true; render();
       const a = document.getElementById("g-amt"); if(a){ a.scrollIntoView({ block: "center" }); a.focus(); }
