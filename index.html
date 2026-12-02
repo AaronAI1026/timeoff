@@ -230,6 +230,13 @@
   .sched .rl{font-size:10.5px; color:var(--muted)}
   .sched td.cell-off{color:var(--muted); font-style:italic}
   .sched td.cell-to{background:var(--warn-soft); color:var(--warn-soft-ink); font-weight:600}
+  /* approved shift swap: old shift crossed out, updated shift underneath */
+  .sched td.cell-swap{line-height:1.4}
+  .sched td.cell-swap > *{display:block}
+  .sched .was{color:var(--muted); text-decoration:line-through; font-size:11.5px}
+  .sched .now{color:var(--good-soft-ink); font-weight:700}
+  .sched .now.off{color:var(--muted); font-weight:400; font-style:italic}
+  .sched .swapnote{font-size:10.5px; color:var(--muted)}
   .sched td.col-today:not(:first-child), .sched th.col-today{box-shadow:inset 0 0 0 999px rgba(240,78,35,.10)}
   .sched th.col-today{color:var(--accent-soft-ink)}
   .schedmeta{display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:10px 2px 0; font-size:12px; color:var(--muted)}
@@ -618,6 +625,98 @@ function serializeSchedule(s){
     [r.name, r.role].concat((Array.isArray(r.shifts)?r.shifts:[]).slice(0,7)).join(" | ")
   ).join("\n");
 }
+
+// ---------- approved shift swaps, applied on top of the published schedule ----------
+// The published week is never rewritten. Each manager-confirmed swap is laid
+// over it when the schedule is drawn: the shift comes off the person who gave
+// it up and goes onto the person who picked it up.
+const RANGE_RE = /^(\d{1,2}):(\d{2})\s*([AP])\.?M\.?\s*[–—-]\s*(\d{1,2}):(\d{2})\s*([AP])\.?M\.?$/i;
+function parseRange(cell){ // "8:00 AM–4:30 PM" -> [480, 990] (minutes), or null
+  const x = RANGE_RE.exec(String(cell || ""));
+  if(!x) return null;
+  const min = (h, m, ap) => (Number(h) % 12 + (/p/i.test(ap) ? 12 : 0)) * 60 + Number(m);
+  const a = min(x[1], x[2], x[3]), b = min(x[4], x[5], x[6]);
+  return b > a ? [a, b] : null;
+}
+function hmToMin(t){
+  if(!TIME_RE.test(String(t || ""))) return null;
+  const [h, m] = t.split(":").map(Number);
+  return h * 60 + m;
+}
+function fmtSpan(a, b){
+  const f = n => fmtTime(Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0"));
+  return f(a) + "–" + f(b);
+}
+function schedRowFor(rows, name){ // which schedule row is this person? (-1 if unclear)
+  const k = nameKey(name);
+  if(!k) return -1;
+  const exact = rows.findIndex(r => nameKey(r.name) === k);
+  if(exact >= 0) return exact;
+  // people often go by first name only in the app — fine if it's unambiguous
+  const f = nameKey(firstName(name));
+  const hits = rows.map((r, i) => nameKey(firstName(r.name)) === f ? i : -1).filter(i => i >= 0);
+  return hits.length === 1 && (k === f || nameKey(rows[hits[0]].name) === f) ? hits[0] : -1;
+}
+function weekCells(sched){
+  // rows × 7 grid of { was, kind, changed, cut, now:[...], notes:[...] }
+  const rows = (Array.isArray(sched.rows) ? sched.rows : []).slice(0, 60);
+  const grid = rows.map(r => [0,1,2,3,4,5,6].map(i => {
+    const was = cleanShiftCell(String((Array.isArray(r.shifts) ? r.shifts : [])[i] || "").slice(0, 80)).slice(0, 30);
+    const kind = schedCellKind(was);
+    const rng = kind === "shift" ? parseRange(was) : null;
+    return { was, kind, segs: rng ? [rng] : [], raw: kind === "shift" && !rng ? was : "", added: [], notes: [], changed: false, cut: false, now: [] };
+  }));
+  const ws = parseDate(sched.weekStart);
+  if(!ws) return grid;
+  shifts.filter(s => s.approvedBy && s.claimedBy && !s.cancelled)
+    .sort((a, b) => String(a.approvedAt || "").localeCompare(String(b.approvedAt || "")))
+    .forEach(s => {
+      const d = parseDate(s.date); if(!d) return;
+      const i = Math.round((d - ws) / 86400000);
+      if(i < 0 || i > 6) return;
+      const a = hmToMin(s.startTime), b = hmToMin(s.endTime);
+      const span = a != null && b != null && b > a ? [a, b] : null;
+      const g = schedRowFor(rows, s.name), t = schedRowFor(rows, s.claimedBy);
+      if(g === t) return;
+      if(g >= 0){ // take it off the person who gave it up
+        const c = grid[g][i];
+        const overlaps = span && c.segs.some(([x, y]) => span[0] < y && span[1] > x);
+        if(c.raw || (c.segs.length && !span)){ c.raw = ""; c.segs = []; c.cut = true; }
+        else if(overlaps){
+          // only part of the shift may have been given up — keep the rest
+          c.segs = c.segs.reduce((out, [x, y]) => out.concat(
+            [[x, Math.min(y, span[0])], [Math.max(x, span[1]), y]].filter(p => p[1] > p[0])), []);
+          c.cut = true;
+        }
+        if(c.cut){ c.changed = true; const n = firstName(s.claimedBy) + " covering"; if(!c.notes.includes(n)) c.notes.push(n); }
+      }
+      if(t >= 0 && span){ // put it on the person who picked it up
+        const c = grid[t][i];
+        const has = c.segs.concat(c.added).some(([x, y]) => x <= span[0] && span[1] <= y);
+        if(!has){ // (already there if the week was republished with the swap in it)
+          c.added.push(span); c.changed = true;
+          const n = "for " + firstName(s.name); if(!c.notes.includes(n)) c.notes.push(n);
+        }
+      }
+    });
+  grid.forEach(r => r.forEach(c => {
+    if(c.changed) c.now = (c.raw ? [c.raw] : []).concat(
+      c.segs.concat(c.added).sort((p, q) => p[0] - q[0]).map(([x, y]) => fmtSpan(x, y)));
+  }));
+  return grid;
+}
+function schedCellHtml(c, todayCol){
+  const cls = k => [k, todayCol ? "col-today" : ""].filter(Boolean).join(" ");
+  const td = (k, inner) => `<td${cls(k) ? ` class="${cls(k)}"` : ""}>${inner}</td>`;
+  if(!c.changed) return td(c.kind === "off" ? "cell-off" : c.kind === "to" ? "cell-to" : "", c.kind === "off" ? "Off" : esc(c.was));
+  const wasTxt = c.kind === "off" ? "Off" : c.was;
+  const keepOld = c.kind === "shift" && !c.cut; // picked up an extra shift on top of their own
+  const fresh = keepOld ? c.added.slice().sort((p, q) => p[0] - q[0]).map(([x, y]) => fmtSpan(x, y)) : c.now;
+  return td("cell-swap",
+    (keepOld ? `<span>${esc(wasTxt)}</span>` : `<s class="was">${esc(wasTxt)}</s>`) +
+    (fresh.length ? fresh.map(l => `<span class="now">${keepOld ? "+ " : ""}${esc(l)}</span>`).join("") : `<span class="now off">Off</span>`) +
+    `<span class="swapnote">↔ ${esc(c.notes.join(", "))}</span>`);
+}
 function scheduledFor(ds){
   const s = weekScheduleFor(ds);
   if(!s) return null;
@@ -625,9 +724,11 @@ function scheduledFor(ds){
   if(!ws || !d) return null;
   const idx = Math.round((d - ws) / 86400000);
   if(idx < 0 || idx > 6) return null;
+  const grid = weekCells(s);
   return (s.rows||[]).slice(0,60)
-    .map(r => ({ name: r.name, role: r.role, cell: cleanShiftCell(String((Array.isArray(r.shifts)?r.shifts:[])[idx] || "")) }))
-    .filter(x => schedCellKind(x.cell) === "shift");
+    .map((r, ri) => { const c = grid[ri][idx];
+      return { name: r.name, role: r.role, cell: c.changed ? c.now.join(" + ") : (c.kind === "shift" ? c.was : "") }; })
+    .filter(x => x.cell);
 }
 
 // ---------- offline fallback store (this device only) ----------
@@ -1192,7 +1293,8 @@ function viewSchedule(){
     dayHeads.push({ label: DOWS[i] + " " + (d.getMonth()+1) + "/" + d.getDate(), ds: dstr(d) });
   }
   const rows = (Array.isArray(sched.rows) ? sched.rows : []).slice(0,60);
-  const weekEnd = dayHeads[6].ds;
+  const grid = weekCells(sched);
+  const swapped = grid.some(r => r.some(c => c.changed));
   const idx = schedules.findIndex(s => s.weekStart === sched.weekStart);
   const hasPrev = idx > 0, hasNext = idx >= 0 && idx < schedules.length - 1;
   return `
@@ -1212,14 +1314,9 @@ function viewSchedule(){
           ${dayHeads.map(h => `<th${h.ds===today?' class="col-today"':''}>${esc(h.label)}</th>`).join("")}
         </tr></thead>
         <tbody>
-          ${rows.map(r => `<tr>
+          ${rows.map((r, ri) => `<tr>
             <td><div class="nm">${esc(r.name)}</div><div class="rl">${esc(r.role)}</div></td>
-            ${dayHeads.map((h,i) => {
-              const cell = cleanShiftCell(String((Array.isArray(r.shifts)?r.shifts:[])[i] || "").slice(0,80)).slice(0,30);
-              const kind = schedCellKind(cell);
-              const cls = [kind==="off"?"cell-off":kind==="to"?"cell-to":"", h.ds===today?"col-today":""].filter(Boolean).join(" ");
-              return `<td${cls?` class="${cls}"`:""}>${kind==="off" ? "Off" : esc(cell)}</td>`;
-            }).join("")}
+            ${dayHeads.map((h,i) => schedCellHtml(grid[ri][i], h.ds===today)).join("")}
           </tr>`).join("")}
         </tbody>
       </table>
@@ -1227,6 +1324,7 @@ function viewSchedule(){
     <div class="schedmeta">
       <span>Updated by ${esc(sched.by || "a manager")} ${ago(sched.updatedAt)}</span>
       <span>“Time Off” cells are highlighted.</span>
+      ${swapped ? `<span>↔ Approved shift swaps show the old shift crossed out.</span>` : ""}
       <span>${schedules.length} week${schedules.length===1?"":"s"} on the board</span>
     </div>
   </div>
