@@ -284,6 +284,45 @@
 
   .empty{color:var(--muted); font-size:13.5px; padding:14px 4px; text-align:center}
 
+  /* ---------- goal tracker ---------- */
+  .goalhero{display:flex; align-items:baseline; gap:8px 10px; flex-wrap:wrap; margin:12px 0 10px}
+  .goalhero .big{font-family:"Archivo","Manrope",system-ui,sans-serif; font-size:34px; font-weight:900;
+    line-height:1; font-variant-numeric:tabular-nums}
+  .goalhero .of{color:var(--muted); font-size:14px; font-weight:600}
+  .goalhero .pct{margin-left:auto; font-weight:800; font-size:15px; font-variant-numeric:tabular-nums}
+  .meter{position:relative; height:12px; border-radius:999px; background:var(--surface2); margin-bottom:22px}
+  .meter .fill{position:absolute; left:0; top:0; bottom:0; border-radius:999px; background:var(--accent); min-width:4px}
+  .meter .pace{position:absolute; top:-4px; bottom:-4px; width:2px; background:var(--ink); border-radius:1px}
+  .meter .pace span{position:absolute; top:20px; left:50%; transform:translateX(-50%); white-space:nowrap;
+    font-size:10.5px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.06em}
+  .meter .pace.edge-l span{left:0; transform:none} .meter .pace.edge-r span{left:auto; right:0; transform:none}
+  .gstatus{display:flex; align-items:center; gap:7px; font-size:13.5px; font-weight:700; border-radius:10px; padding:9px 12px}
+  .gstatus.good{background:var(--good-soft); color:var(--good-soft-ink)}
+  .gstatus.warn{background:var(--warn-soft); color:var(--warn-soft-ink)}
+  .gstatus.bad{background:var(--bad-soft); color:var(--bad-soft-ink)}
+  .gstatus.flat{background:var(--surface2); color:var(--ink)}
+  .gtiles{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:9px; margin-top:12px}
+  .gtile{border:1px solid var(--line); border-radius:12px; background:var(--surface2); padding:11px 13px}
+  .gtile .k{font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.07em; color:var(--muted)}
+  .gtile .v{font-family:"Archivo","Manrope",system-ui,sans-serif; font-size:23px; font-weight:800;
+    font-variant-numeric:tabular-nums; margin-top:3px}
+  .gtile .s{font-size:12px; color:var(--muted); margin-top:1px}
+  .gtile.hot{border-color:var(--accent)}
+  .gday{display:grid; grid-template-columns:minmax(0,1.5fr) 1fr 1fr 1fr; gap:8px; align-items:center;
+    padding:8px 2px; border-bottom:1px solid var(--line); font-size:13.5px; font-variant-numeric:tabular-nums;
+    width:100%; background:none; border-left:0; border-right:0; border-top:0; color:inherit; font-family:inherit; text-align:left}
+  .gday:last-child{border-bottom:0}
+  .gday > :not(:first-child){text-align:right}
+  .gday.head{font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); padding-top:2px}
+  .gday.today{background:rgba(240,78,35,.10); border-radius:8px; border-bottom-color:transparent; padding-left:8px; padding-right:8px}
+  .gday .d{font-weight:700} .gday .d small{font-weight:500; color:var(--muted); font-size:11.5px}
+  .gday .up{color:var(--good-soft-ink); font-weight:700} .gday .dn{color:var(--bad-soft-ink); font-weight:700}
+  .gday .mut{color:var(--muted)}
+  .wbar{display:grid; grid-template-columns:38px 1fr 48px; gap:9px; align-items:center; padding:4px 0; font-size:13px}
+  .wbar .t{height:10px; border-radius:0 4px 4px 0; background:var(--accent); min-width:2px}
+  .wbar .n{font-weight:600; color:var(--muted)} .wbar.today .n{color:var(--ink); font-weight:800}
+  .wbar .p{text-align:right; font-variant-numeric:tabular-nums; color:var(--muted)}
+
   /* ---------- team access ---------- */
   .lockcard{text-align:center; padding:34px 20px 26px; margin-top:8px}
   .lockcard .lockic{font-size:34px; line-height:1; margin-bottom:12px}
@@ -343,6 +382,7 @@
   <nav class="tabs" role="tablist" id="tabbar">
     <button class="tab" role="tab" data-tab="schedule" aria-selected="true">Schedule</button>
     <button class="tab" role="tab" data-tab="deals" aria-selected="false">Deals</button>
+    <button class="tab" role="tab" data-tab="goal" aria-selected="false">Goal</button>
     <button class="tab" role="tab" data-tab="calendar" aria-selected="false">Calendar</button>
     <button class="tab" role="tab" data-tab="request" aria-selected="false">New request</button>
     <button class="tab" role="tab" data-tab="requests" aria-selected="false">Requests<span class="cnt" id="pendCnt" hidden></span></button>
@@ -946,10 +986,13 @@ function subscribe(){
     const byWeek = {};
     const gone = [];
     const cut = schedCutoff();
+    const nextGoals = {}; let nextPattern = null;
     let acc = { removed: [] };
     s.docs.forEach(d => {
       if(!d.exists) return;
       if(d.id === "access"){ acc = parseAccess(d.data()); return; }
+      if(d.id === "goalpattern"){ nextPattern = parseGoalPattern(d.data()); return; }
+      if(GOAL_ID_RE.test(d.id)){ const g = parseGoalDoc(d.id.slice(5), d.data()); if(g) nextGoals[g.month] = g; return; }
       if(d.id !== "schedule" && d.id.indexOf("schedule-") !== 0) return;
       const data = d.data() || {};
       if(!DATE_RE.test(String(data.weekStart)) || !Array.isArray(data.rows)) return;
@@ -961,6 +1004,7 @@ function subscribe(){
     access = acc; accessLoaded = true;
     if(syncLockHint() !== subLocked){ subscribe(); return; } // access changed — reopen (or close) the board
     if(subLocked){ render(); return; }
+    goals = nextGoals; goalPattern = nextPattern;
     schedules = Object.values(byWeek).sort((a,b) => String(a.weekStart).localeCompare(String(b.weekStart)));
     expiredScheds = gone; schedLoaded = true;
     if(selSchedWeek && !schedules.some(x => x.weekStart === selSchedWeek)) selSchedWeek = null;
@@ -969,6 +1013,7 @@ function subscribe(){
   if(locked){
     // removed from the team: nothing else is loaded onto this device
     requests = []; decisions = {}; shifts = []; schedules = []; promos = []; dayCounts = {};
+    goals = {}; goalPattern = null;
     promoImgCache = {};
     updateBadges(); render();
     return;
@@ -1206,6 +1251,7 @@ function render(){
   if(curTab === "calendar") html += viewCalendar();
   if(curTab === "schedule") html += viewSchedule();
   if(curTab === "deals")    html += viewDeals();
+  if(curTab === "goal")     html += viewGoal();
   if(curTab === "requests") html += viewRequests();
   if(curTab === "shifts")   html += viewShifts();
   m.innerHTML = html;
@@ -1482,6 +1528,285 @@ async function deleteScheduleWeek(){
     selSchedWeek = null;
     toast("Week of " + fmtDay(sched.weekStart) + " deleted.");
   }catch(e){ dbError(e, "Couldn't delete it (manager access needed)"); }
+}
+
+// ===== Tab: goal =====
+// Monthly sales goal. settings/goal-YYYY-MM holds the goal, each day's sales
+// and any closed days; settings/goalpattern holds how the week's sales usually
+// split across weekdays, so busy days carry a bigger share of what's left.
+// (Both are manager-only writes; the numbers are entered or pasted in by a manager.)
+const GOAL_ID_RE = /^goal-\d{4}-(0[1-9]|1[0-2])$/;
+const DOW3 = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+let goals = {};           // "YYYY-MM" -> { month, goal, sales:{date:dollars}, closed:[date], updatedAt, by }
+let goalPattern = null;   // { weights:[7, Sun..Sat], basis, updatedAt, by }
+let goalMonth = todayStr().slice(0, 7);
+let goalEditorOpen = false;
+let goalDraft = { goal: null, date: null, amount: "", closed: false, paste: "" };
+function money(n){ return "$" + Math.round(Number(n) || 0).toLocaleString("en-US"); }
+function parseMoney(v){
+  const n = Number(String(v == null ? "" : v).replace(/[$,\s]/g, ""));
+  return isFinite(n) && n >= 0 && n < 1e9 ? Math.round(n * 100) / 100 : null;
+}
+function parseGoalDoc(month, data){
+  if(!data || typeof data !== "object") return null;
+  const sales = {};
+  Object.keys(data.sales && typeof data.sales === "object" ? data.sales : {}).slice(0, 62).forEach(k => {
+    const v = data.sales[k];
+    if(DATE_RE.test(k) && k.slice(0, 7) === month && typeof v === "number" && isFinite(v) && v >= 0) sales[k] = v;
+  });
+  return { month, goal: typeof data.goal === "number" && isFinite(data.goal) && data.goal > 0 ? data.goal : 0, sales,
+    closed: (Array.isArray(data.closed) ? data.closed : []).filter(k => DATE_RE.test(String(k)) && k.slice(0, 7) === month).slice(0, 31),
+    updatedAt: String(data.updatedAt || ""), by: cleanName(data.by || "") };
+}
+function parseGoalPattern(data){
+  const w = Array.isArray(data && data.weights) ? data.weights.slice(0, 7).map(Number) : [];
+  if(w.length !== 7 || w.some(x => !isFinite(x) || x < 0) || !w.some(x => x > 0)) return null;
+  return { weights: w, basis: cleanText(data.basis, 80), updatedAt: String(data.updatedAt || ""), by: cleanName(data.by || "") };
+}
+function monthDays(ym){
+  const [y, m] = ym.split("-").map(Number);
+  const n = new Date(y, m, 0).getDate();
+  return Array.from({ length: n }, (_, i) => ym + "-" + String(i + 1).padStart(2, "0"));
+}
+function shiftMonth(ym, by){
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(y, m - 1 + by, 1);
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+}
+function goalStats(ym){
+  const g = goals[ym] || { goal: 0, sales: {}, closed: [] };
+  const w = goalPattern ? goalPattern.weights : [1,1,1,1,1,1,1];
+  const today = todayStr();
+  const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+  const days = monthDays(ym).map(ds => {
+    const dow = parseDate(ds).getDay(), closed = g.closed.includes(ds);
+    return { ds, dow, closed, wt: closed ? 0 : w[dow], actual: typeof g.sales[ds] === "number" ? g.sales[ds] : null,
+      past: ds < today, isToday: ds === today, plan: 0, target: null };
+  });
+  const totW = sum(days, d => d.wt);
+  days.forEach(d => { d.plan = totW ? g.goal * d.wt / totW : 0; });          // the month's original plan
+  const past = days.filter(d => d.past), left = days.filter(d => !d.past && !d.closed);
+  const mtd = sum(days, d => d.actual || 0);
+  const base = sum(past, d => d.actual || 0);                                  // banked through yesterday
+  const need = Math.max(0, g.goal - base);
+  const leftW = sum(left, d => d.wt);
+  left.forEach(d => { d.target = leftW ? need * d.wt / leftW : (left.length ? need / left.length : 0); }); // rebalanced
+  const missing = past.filter(d => !d.closed && d.actual == null);
+  const paceBy = sum(past, d => d.plan);                                       // where the plan says we'd be by now
+  const doneW = sum(past.filter(d => d.actual != null), d => d.wt);
+  const todayD = days.find(d => d.isToday) || null;
+  return { g, days, past, left, mtd, base, need, missing, paceBy, todayD,
+    goal: g.goal, hasPattern: !!goalPattern,
+    avgNeed: left.length ? need / left.length : 0,
+    diff: base - paceBy,
+    projected: doneW > 0 ? base + (base / doneW) * leftW : null,
+    state: !past.length ? "future" : !left.length ? "over" : "live" };
+}
+function viewGoal(){
+  const ym = goalMonth, st = goalStats(ym);
+  const [y, m] = ym.split("-").map(Number);
+  const title = MONTHS[m - 1] + " " + y;
+  const head = `<div class="calhead" style="margin-bottom:0">
+      <h2>${esc(title)} goal</h2>
+      <button class="navbtn" id="g-prev" aria-label="Previous month">‹</button>
+      <button class="navbtn" id="g-now" aria-label="This month">•</button>
+      <button class="navbtn" id="g-next" aria-label="Next month">›</button>
+    </div>`;
+  let html = "";
+  if(!st.goal){
+    html += `<div class="card">${head}
+      <div class="empty" style="padding-top:22px">${isManager
+        ? `No goal set for ${esc(title)} yet — add one below and the daily targets appear here.`
+        : `No goal has been set for ${esc(title)} yet — check back soon.`}</div></div>`;
+  }else{
+    const pct = st.goal ? st.mtd / st.goal : 0;
+    const pacePct = Math.max(0, Math.min(1, st.goal ? st.paceBy / st.goal : 0));
+    const hit = st.mtd >= st.goal;
+    let status;
+    if(hit) status = `<div class="gstatus good"><span>🏆</span><div>Goal reached${st.mtd > st.goal ? ` — ${money(st.mtd - st.goal)} over` : ""}.</div></div>`;
+    else if(st.state === "future") status = `<div class="gstatus flat"><span>🗓</span><div>Starts ${esc(fmtDay(st.days[0].ds))}. Daily targets are below.</div></div>`;
+    else if(st.state === "over") status = `<div class="gstatus bad"><span>▼</span><div>Finished ${money(st.goal - st.mtd)} short of goal.</div></div>`;
+    else if(!st.past.some(d => d.actual != null)) status = `<div class="gstatus flat"><span>⏳</span><div>Waiting on the first day's sales.</div></div>`;
+    else if(Math.abs(st.diff) < st.goal * 0.005) status = `<div class="gstatus good"><span>●</span><div>Right on pace.</div></div>`;
+    else if(st.diff > 0) status = `<div class="gstatus good"><span>▲</span><div>Ahead of pace by ${money(st.diff)}.</div></div>`;
+    else status = `<div class="gstatus ${-st.diff > st.goal * 0.05 ? "bad" : "warn"}"><span>▼</span><div>Behind pace by ${money(-st.diff)}.</div></div>`;
+    const t = st.todayD;
+    const tiles = [];
+    if(t && !hit){
+      const sofar = t.actual || 0;
+      tiles.push(`<div class="gtile hot"><div class="k">Today's target</div><div class="v">${t.closed ? "Closed" : money(t.target)}</div>
+        <div class="s">${t.closed ? "Store closed today" : (t.actual != null ? `${money(sofar)} so far · ${money(Math.max(0, t.target - sofar))} to go` : esc(DOW3[t.dow]) + (st.hasPattern ? " · weighted for a typical " + esc(DOW3[t.dow]) : ""))}</div></div>`);
+    }
+    if(st.left.length && !hit) tiles.push(`<div class="gtile"><div class="k">Needed per day</div><div class="v">${money(st.avgNeed)}</div>
+        <div class="s">average over ${st.left.length} day${st.left.length === 1 ? "" : "s"} left${t ? ", counting today" : ""}</div></div>`);
+    if(st.left.length && !hit) tiles.push(`<div class="gtile"><div class="k">Still to go</div><div class="v">${money(Math.max(0, st.goal - st.mtd))}</div>
+        <div class="s">${st.projected != null ? `on track to finish near ${money(st.projected)}` : "to reach goal"}</div></div>`);
+    html += `<div class="card">${head}
+      <div class="goalhero"><span class="big">${money(st.mtd)}</span><span class="of">of ${money(st.goal)}</span><span class="pct">${Math.round(pct * 100)}%</span></div>
+      <div class="meter" role="img" aria-label="${Math.round(pct * 100)}% of goal; pace is ${Math.round(pacePct * 100)}%">
+        <div class="fill" style="width:${Math.max(0, Math.min(100, pct * 100)).toFixed(1)}%"></div>
+        ${st.state === "live" ? `<div class="pace${pacePct < 0.12 ? " edge-l" : pacePct > 0.88 ? " edge-r" : ""}" style="left:${(pacePct * 100).toFixed(1)}%"><span>Pace ${money(st.paceBy)}</span></div>` : ""}
+      </div>
+      ${status}
+      ${st.missing.length ? `<div class="banner warn" style="margin:10px 0 0"><span>✏️</span><div>Sales for ${esc(st.missing.slice(0, 4).map(d => fmtDay(d.ds)).join(", "))}${st.missing.length > 4 ? " and " + (st.missing.length - 4) + " more" : ""} ${st.missing.length === 1 ? "hasn't" : "haven't"} been entered yet, so these numbers run behind.</div></div>` : ""}
+      ${tiles.length ? `<div class="gtiles">${tiles.join("")}</div>` : ""}
+      ${st.g.updatedAt ? `<div class="schedmeta"><span>Updated ${esc(ago(st.g.updatedAt))}${st.g.by ? " by " + esc(st.g.by) : ""}</span></div>` : ""}
+    </div>`;
+    // day by day
+    const row = d => {
+      const lbl = `<span class="d">${esc(DOW3[d.dow])} <small>${parseDate(d.ds).getMonth() + 1}/${parseDate(d.ds).getDate()}${d.isToday ? " · today" : ""}</small></span>`;
+      const tag = isManager ? "button" : "div", attr = isManager ? ` data-gday="${d.ds}" title="Edit this day"` : "";
+      if(d.closed) return `<${tag} class="gday${d.isToday ? " today" : ""}"${attr}>${lbl}<span class="mut">—</span><span class="mut">Closed</span><span></span></${tag}>`;
+      const tgt = d.past ? d.plan : d.target;
+      const delta = d.actual != null && d.past ? d.actual - d.plan : null;
+      return `<${tag} class="gday${d.isToday ? " today" : ""}"${attr}>${lbl}<span>${money(tgt)}</span>
+        <span>${d.actual != null ? money(d.actual) : `<span class="mut">${d.past ? "not entered" : "—"}</span>`}</span>
+        <span>${delta == null ? "" : `<span class="${delta >= 0 ? "up" : "dn"}">${delta >= 0 ? "▲ +" : "▼ −"}${money(Math.abs(delta)).slice(1)}</span>`}</span></${tag}>`;
+    };
+    const headRow = `<div class="gday head"><span>Day</span><span>Target</span><span>Actual</span><span>vs target</span></div>`;
+    const upcoming = st.days.filter(d => !d.past), soon = upcoming.slice(0, 7), later = upcoming.slice(7);
+    html += `<div class="card"><h2>Day by day</h2>
+      <p class="lead">${st.left.length ? "Targets for the days left are re-split every time sales come in, so a slow day raises the rest and a big day eases them." : "How each day finished against its target."}</p>
+      ${soon.length ? headRow + soon.map(row).join("") : ""}
+      ${later.length ? `<details class="past"><summary>Rest of the month (${later.length} days)</summary>${headRow}${later.map(row).join("")}</details>` : ""}
+      ${st.past.length ? `<details class="past" ${soon.length ? "" : "open"}><summary>So far this month (${st.past.length} day${st.past.length === 1 ? "" : "s"})</summary>${headRow}${st.past.slice().reverse().map(row).join("")}</details>` : ""}
+    </div>`;
+  }
+  // weekday pattern
+  if(goalPattern){
+    const w = goalPattern.weights, tot = w.reduce((a, b) => a + b, 0), max = Math.max.apply(null, w), tdow = new Date().getDay();
+    html += `<div class="card"><h2>Our busiest days</h2>
+      <p class="lead">Each weekday's usual share of a week's sales${goalPattern.basis ? " — " + esc(goalPattern.basis) : ""}. Daily targets follow this pattern.</p>
+      ${w.map((x, i) => `<div class="wbar${i === tdow ? " today" : ""}" title="${DOW3[i]}: ${(x / tot * 100).toFixed(1)}% of a typical week">
+        <span class="n">${DOW3[i]}</span><span><span class="t" style="display:block; width:${(x / max * 100).toFixed(1)}%"></span></span><span class="p">${(x / tot * 100).toFixed(1)}%</span></div>`).join("")}
+    </div>`;
+  }
+  // manager tools
+  if(isManager){
+    const today = todayStr();
+    const defDate = goalDraft.date || (st.missing[0] && st.missing[0].ds) || (ym === today.slice(0, 7) ? addDaysStr(today, today.slice(8) === "01" ? 0 : -1) : monthDays(ym)[0]);
+    const dayG = goals[defDate.slice(0, 7)];
+    const defAmt = goalDraft.amount !== "" ? goalDraft.amount : (dayG && typeof dayG.sales[defDate] === "number" ? String(dayG.sales[defDate]) : "");
+    const defClosed = goalDraft.date ? goalDraft.closed : !!(dayG && dayG.closed.includes(defDate));
+    html += `<div class="card">
+    <details class="past" ${goalEditorOpen || !st.goal ? "open" : ""} id="g-editor">
+      <summary>Update the goal &amp; sales (managers)</summary>
+      <div class="field" style="margin-top:12px">
+        <label for="g-goal">${esc(title)} sales goal</label>
+        <div class="inline-add">
+          <input id="g-goal" inputmode="decimal" placeholder="e.g. 230,000" value="${esc(goalDraft.goal != null ? goalDraft.goal : (st.goal ? String(st.goal) : ""))}">
+          <button class="btn primary sm" id="g-savegoal">Save goal</button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="g-date">Add or fix a day's sales <span class="hint">(or mark a day closed, past or upcoming)</span></label>
+        <div class="grid2" style="gap:8px">
+          <input id="g-date" type="date" value="${esc(defDate)}" aria-label="Day">
+          <input id="g-amt" inputmode="decimal" placeholder="Sales that day, e.g. 8,420" value="${esc(defAmt)}" aria-label="Sales amount" ${defClosed ? "disabled" : ""}>
+        </div>
+        <label class="aka" style="margin-top:9px"><input type="checkbox" id="g-closed" ${defClosed ? "checked" : ""}> <span>Store closed this day <span class="hint">(no target is set for it)</span></span></label>
+        <button class="btn quiet sm" id="g-saveday" style="margin-top:10px">Save this day</button>
+      </div>
+      <div class="field" style="margin-bottom:0">
+        <label for="g-paste">Paste an update</label>
+        <div class="hint" style="margin-bottom:6px">One day per line — <b>12/1 4,735.91</b> or <b>12/25 closed</b> — to add several days at once.
+          A line starting <b>PATTERN</b> (Sun 16.8 Mon 12 …) sets the busy-day pattern.</div>
+        <textarea id="g-paste" rows="5" style="font-size:12.5px" placeholder="12/1 4735.91&#10;12/2 6120.00">${esc(goalDraft.paste)}</textarea>
+        <button class="btn quiet sm" id="g-import" style="margin-top:8px">Import</button>
+      </div>
+      ${goalPattern ? "" : `<div class="hint" style="margin-top:12px">No busy-day pattern yet, so every open day gets an equal share of what's left.</div>`}
+    </details></div>`;
+  }
+  return html;
+}
+function goalBody(ym){
+  const g = goals[ym] || { goal: 0, sales: {}, closed: [] };
+  return { month: ym, goal: g.goal || 0, sales: Object.assign({}, g.sales), closed: g.closed.slice() };
+}
+async function writeGoal(body){
+  body.updatedAt = new Date().toISOString(); body.by = me || "Manager";
+  await db.doc("settings/goal-" + body.month).set(body);
+}
+function goalWriteError(e){
+  toast(e && e.code === "permission-denied"
+    ? "Couldn't save — the board didn't accept the change. Check you're signed in as a manager."
+    : "Couldn't save — check your connection and try again.");
+}
+async function saveGoalAmount(){
+  const v = parseMoney(document.getElementById("g-goal").value);
+  if(v == null || v <= 0){ toast("Enter the month's goal as a dollar amount."); return; }
+  const body = goalBody(goalMonth); body.goal = v;
+  try{ await writeGoal(body); goalDraft.goal = null; toast("Goal saved: " + money(v) + "."); render(); }
+  catch(e){ goalWriteError(e); }
+}
+async function saveGoalDay(){
+  const ds = document.getElementById("g-date").value;
+  if(!DATE_RE.test(ds || "")){ toast("Pick the day."); return; }
+  const closed = document.getElementById("g-closed").checked;
+  if(!closed && ds > todayStr()){ toast("Sales can be added once that day arrives — you can mark it closed ahead of time."); return; }
+  const amt = parseMoney(document.getElementById("g-amt").value);
+  if(!closed && (amt == null || document.getElementById("g-amt").value.trim() === "")){ toast("Enter that day's sales."); return; }
+  const body = goalBody(ds.slice(0, 7));
+  body.closed = body.closed.filter(x => x !== ds);
+  if(closed){ body.closed.push(ds); delete body.sales[ds]; } else body.sales[ds] = amt;
+  try{
+    await writeGoal(body);
+    goalDraft.date = null; goalDraft.amount = ""; goalDraft.closed = false;
+    goalMonth = ds.slice(0, 7);
+    toast(fmtDay(ds) + (closed ? " marked closed." : " saved: " + money(amt) + "."));
+    render();
+  }catch(e){ goalWriteError(e); }
+}
+function parseGoalPaste(text, ym){
+  // -> { days:{date:number|"closed"}, weights:[7]|null, basis, skipped:n }
+  const out = { days: {}, weights: null, basis: "", skipped: 0 };
+  const [vy, vm] = ym.split("-").map(Number), today = todayStr();
+  String(text || "").split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(line => {
+    if(/^pattern\b/i.test(line)){
+      const w = [];
+      DOW3.forEach((d, i) => { const x = new RegExp(d + "[a-z]*\\s*[:=]?\\s*([0-9]+(?:\\.[0-9]+)?)", "i").exec(line); if(x) w[i] = Number(x[1]); });
+      if(w.filter(x => x != null).length === 7 && w.some(x => x > 0)) out.weights = w; else out.skipped++;
+      return;
+    }
+    if(/^basis\b/i.test(line)){ out.basis = cleanText(line.replace(/^basis\s*[:=]?\s*/i, ""), 80); return; }
+    const x = /^(?:(\d{4})-(\d{1,2})-(\d{1,2})|(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?)[\s,;:|\t]+(.+)$/.exec(line);
+    if(!x){ out.skipped++; return; }
+    let y, mo, d;
+    if(x[1]){ y = Number(x[1]); mo = Number(x[2]); d = Number(x[3]); }
+    else{
+      mo = Number(x[4]); d = Number(x[5]);
+      y = x[6] ? (Number(x[6]) < 100 ? 2000 + Number(x[6]) : Number(x[6])) : (mo === 12 && vm === 1 ? vy - 1 : mo === 1 && vm === 12 ? vy + 1 : vy);
+    }
+    const ds = y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+    const dt = parseDate(ds);
+    if(!dt || dstr(dt) !== ds){ out.skipped++; return; }
+    if(/^closed\b/i.test(x[7])){ out.days[ds] = "closed"; return; }
+    if(ds > today){ out.skipped++; return; }
+    const amt = parseMoney(x[7].split(/\s+/)[0]);
+    if(amt == null){ out.skipped++; return; }
+    out.days[ds] = amt;
+  });
+  return out;
+}
+async function importGoalPaste(){
+  const parsed = parseGoalPaste(document.getElementById("g-paste").value, goalMonth);
+  const dates = Object.keys(parsed.days);
+  if(!dates.length && !parsed.weights){ toast("Nothing to import — use lines like 12/1 4735.91."); return; }
+  const bodies = {};
+  dates.forEach(ds => {
+    const b = bodies[ds.slice(0, 7)] || (bodies[ds.slice(0, 7)] = goalBody(ds.slice(0, 7)));
+    b.closed = b.closed.filter(x => x !== ds);
+    if(parsed.days[ds] === "closed"){ b.closed.push(ds); delete b.sales[ds]; } else b.sales[ds] = parsed.days[ds];
+  });
+  try{
+    for(const k of Object.keys(bodies)) await writeGoal(bodies[k]);
+    if(parsed.weights) await db.doc("settings/goalpattern").set({ weights: parsed.weights,
+      basis: parsed.basis || (goalPattern ? goalPattern.basis : ""), updatedAt: new Date().toISOString(), by: me || "Manager" });
+    goalDraft.paste = "";
+    toast("Imported " + [dates.length ? dates.length + " day" + (dates.length === 1 ? "" : "s") : "", parsed.weights ? "the busy-day pattern" : ""].filter(Boolean).join(" and ")
+      + (parsed.skipped ? " · " + parsed.skipped + " line" + (parsed.skipped === 1 ? "" : "s") + " skipped" : "") + ".");
+    render();
+  }catch(e){ goalWriteError(e); }
 }
 
 // ===== Tab: deals =====
@@ -1865,6 +2190,34 @@ function wire(root){
   }
   const scDel = root.querySelector("#sc-del");
   if(scDel) scDel.addEventListener("click", deleteScheduleWeek);
+  // goal tracker
+  const gp = root.querySelector("#g-prev");
+  if(gp){
+    const go = ym => { goalMonth = ym; goalDraft = { goal: null, date: null, amount: "", closed: false, paste: goalDraft.paste }; render(); };
+    gp.addEventListener("click", () => go(shiftMonth(goalMonth, -1)));
+    root.querySelector("#g-next").addEventListener("click", () => go(shiftMonth(goalMonth, 1)));
+    root.querySelector("#g-now").addEventListener("click", () => go(todayStr().slice(0, 7)));
+  }
+  const ge = root.querySelector("#g-editor");
+  if(ge){
+    ge.addEventListener("toggle", e => { goalEditorOpen = e.target.open; });
+    root.querySelector("#g-goal").addEventListener("input", e => { goalDraft.goal = e.target.value; });
+    root.querySelector("#g-savegoal").addEventListener("click", saveGoalAmount);
+    root.querySelector("#g-date").addEventListener("change", e => { goalDraft = Object.assign({}, goalDraft, { date: e.target.value, amount: "", closed: false }); goalDraft.date = e.target.value;
+      const g = goals[String(e.target.value).slice(0, 7)]; goalDraft.closed = !!(g && g.closed.includes(e.target.value)); goalEditorOpen = true; render(); });
+    root.querySelector("#g-amt").addEventListener("input", e => { goalDraft.amount = e.target.value; if(!goalDraft.date) goalDraft.date = root.querySelector("#g-date").value; });
+    root.querySelector("#g-closed").addEventListener("change", e => { goalDraft.date = root.querySelector("#g-date").value; goalDraft.closed = e.target.checked; goalEditorOpen = true; render(); });
+    root.querySelector("#g-saveday").addEventListener("click", saveGoalDay);
+    root.querySelector("#g-paste").addEventListener("input", e => { goalDraft.paste = e.target.value; });
+    root.querySelector("#g-import").addEventListener("click", importGoalPaste);
+    root.querySelectorAll("[data-gday]").forEach(b => b.addEventListener("click", () => {
+      const ds = b.dataset.gday;
+      const g = goals[ds.slice(0, 7)];
+      goalDraft = Object.assign({}, goalDraft, { date: ds, amount: "", closed: !!(g && g.closed.includes(ds)) });
+      goalEditorOpen = true; render();
+      const a = document.getElementById("g-amt"); if(a){ a.scrollIntoView({ block: "center" }); a.focus(); }
+    }));
+  }
   // deals editor
   const pp = root.querySelector("#promo-publish");
   if(pp){
