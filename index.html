@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>Sunburn Time Off Request</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="manifest" href="manifest.json">
@@ -48,32 +49,51 @@
   .hint{font-size:12.5px; color:var(--muted); font-weight:400}
 
   /* ---------- shell ---------- */
-  .topbar{
+  [hidden]{display:none !important}
+  /* header + tabs stick together, so the header can grow to two lines */
+  .shelltop{
     position:sticky; top:0; z-index:40;
     background:rgba(12,11,10,.88);
     backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+  }
+  /* Line 1: logo + app title + bell.  Line 2: who you are + your role. */
+  .topbar{
     border-bottom:1px solid var(--line);
     padding:9px 16px;
-    display:flex; align-items:center; gap:10px;
+    display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px;
   }
-  .brand{display:flex; align-items:center; gap:11px; min-width:0; overflow:hidden}
+  .brand{display:flex; align-items:center; gap:11px; min-width:0; flex:1 1 0; overflow:hidden}
   .brand > div{min-width:0}
   .logochip{height:42px; flex:none; background:#FFFFFF; border-radius:10px;
     padding:4px 9px; display:flex; align-items:center}
   .logochip img{height:100%; width:auto; display:block}
-  .brand h1{font-size:19px; font-weight:900; letter-spacing:.015em; white-space:nowrap;
+  .brand h1{font-size:clamp(14.5px, 4.7vw, 19px); font-weight:900; letter-spacing:.015em; white-space:nowrap;
     overflow:hidden; text-overflow:ellipsis; text-transform:uppercase}
   .brand h1 .to{color:var(--accent)}
   .brand .sub{font-size:10.5px; color:var(--muted); text-transform:uppercase; letter-spacing:.14em; font-weight:700; margin-top:-1px}
-  .topbar .spacer{flex:1}
+  .whorow{order:3; flex:0 0 100%; min-width:0; display:flex; align-items:center; gap:8px}
   .idbtn{
-    display:flex; align-items:center; gap:7px; max-width:44vw;
+    display:flex; align-items:center; gap:7px; min-width:0; flex:0 1 auto;
     border:1px solid var(--line2); background:var(--surface); color:var(--ink);
-    border-radius:999px; padding:5px 12px 5px 6px; font-weight:600; font-size:13.5px;
+    border-radius:999px; padding:5px 13px 5px 6px; font-weight:600; font-size:13.5px;
   }
   .avatar{width:26px;height:26px;border-radius:50%; background:var(--accent-soft); color:var(--accent-soft-ink);
     display:inline-flex; align-items:center; justify-content:center; font-weight:700; font-size:12px; flex:none}
-  .idbtn .nm{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .idbtn .nm{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:0 1 auto; min-width:0}
+  .idbtn .rl{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex:0 2 auto; min-width:0;
+    color:var(--muted); font-weight:500; font-size:12.5px}
+  .idbtn .rl::before{content:"·"; margin-right:7px; opacity:.7; font-weight:700}
+  @media (max-width:359px){
+    .logochip{height:36px; padding:3px 7px}
+    .brand{gap:9px}
+    .brand h1{font-size:13.5px}
+  }
+  @media (min-width:720px){
+    /* room for everything on one line */
+    .topbar{flex-wrap:nowrap}
+    .whorow{order:0; flex:0 1 auto}
+    .idbtn{max-width:340px}
+  }
   .bellbtn{position:relative; border:1px solid var(--line2); background:var(--surface); color:var(--ink);
     border-radius:999px; width:38px;height:38px; display:inline-flex; align-items:center; justify-content:center; flex:none}
   .bellbtn svg{width:19px;height:19px}
@@ -85,10 +105,7 @@
     background:var(--accent-soft); color:var(--accent-soft-ink); border-radius:5px; padding:2px 6px; flex:none}
 
   .tabs{
-    position:sticky; top:54px; z-index:39;
     display:flex; gap:4px; padding:8px 12px;
-    background:rgba(12,11,10,.88);
-    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
     border-bottom:1px solid var(--line); overflow-x:auto; scrollbar-width:none;
   }
   .tabs::-webkit-scrollbar{display:none}
@@ -259,11 +276,32 @@
   @media (prefers-reduced-motion: reduce){ .toast{animation:none} }
 
   .empty{color:var(--muted); font-size:13.5px; padding:14px 4px; text-align:center}
+
+  /* ---------- team access ---------- */
+  .lockcard{text-align:center; padding:34px 20px 26px; margin-top:8px}
+  .lockcard .lockic{font-size:34px; line-height:1; margin-bottom:12px}
+  .lockcard h2{font-size:19px; margin-bottom:8px}
+  .lockcard .lead{max-width:38ch; margin:0 auto 16px}
+  .member{display:flex; align-items:center; gap:10px; padding:9px 2px; border-bottom:1px solid var(--line)}
+  .member:last-child{border-bottom:0}
+  .member .who{flex:1; min-width:0}
+  .member .who .n{font-weight:700; font-size:14px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .member .who .r{font-size:12px; color:var(--muted)}
+  .member .btn{flex:none}
+  .member.confirming{display:block; background:var(--bad-soft); border:1px solid var(--bad); border-radius:11px;
+    padding:12px 13px; margin:6px 0}
+  .member.confirming .q{font-weight:700; font-size:14px; margin-bottom:4px}
+  .member.confirming .hint{color:var(--bad-soft-ink)}
+  .aka{display:flex; align-items:center; gap:8px; font-weight:500; font-size:13.5px; margin:8px 0 0}
+  .aka input{width:auto; flex:none}
+  .inline-add{display:flex; gap:8px}
+  .inline-add input{flex:1; min-width:0}
   .mgrtools{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px}
   details.past summary{cursor:pointer; font-size:13px; color:var(--muted); font-weight:600; padding:6px 0}
 </style>
 
 <div id="app">
+ <div class="shelltop">
   <header class="topbar">
     <div class="brand">
       <div class="logochip"><img src="data:image/webp;base64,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" alt="Sunburn Cannabis"></div>
@@ -272,11 +310,12 @@
         <div class="sub">Orlando</div>
       </div>
     </div>
-    <div class="spacer"></div>
-    <span id="mgrChip" class="mgrchip" hidden>Manager</span>
-    <button id="idBtn" class="idbtn" title="Change who you are">
-      <span class="avatar" id="idAvatar">?</span><span class="nm" id="idName">Set your name</span>
-    </button>
+    <div class="whorow">
+      <button id="idBtn" class="idbtn" title="Change who you are">
+        <span class="avatar" id="idAvatar">?</span><span class="nm" id="idName">Set your name</span><span class="rl" id="idRole" hidden></span>
+      </button>
+      <span id="mgrChip" class="mgrchip" hidden>Manager</span>
+    </div>
     <button id="bellBtn" class="bellbtn" aria-label="Notifications">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg>
       <span id="bellBadge" class="bellbadge" hidden></span>
@@ -291,6 +330,7 @@
     <button class="tab" role="tab" data-tab="requests" aria-selected="false">Requests<span class="cnt" id="pendCnt" hidden></span></button>
     <button class="tab" role="tab" data-tab="shifts" aria-selected="false">Shift board</button>
   </nav>
+ </div>
 
   <main id="main"></main>
   <div class="toasts" id="toasts"></div>
@@ -441,6 +481,96 @@ function addDaysStr(ds, n){
   const d = parseDate(ds); if(!d) return ds;
   d.setDate(d.getDate() + n);
   return dstr(d);
+}
+
+// ---------- retention ----------
+// Daily deals come off the board a week after their date, and schedule weeks
+// a month after they end. Everyone stops seeing them right away; a manager's
+// device does the actual deleting (only managers are allowed to delete).
+const PROMO_KEEP_DAYS = 7;
+const SCHED_KEEP_MONTHS = 1;
+let expiredPromos = [];      // [{id, date}] past the cutoff, waiting to be deleted
+let expiredScheds = [];      // [{docId, weekStart}]
+let promosLoaded = false, schedLoaded = false;
+let purgeT = null, purgeBusy = false, purgeGaveUp = false;
+function promoCutoff(){ return addDaysStr(todayStr(), -PROMO_KEEP_DAYS); } // deals dated before this are expired
+function schedCutoff(){ // weeks that ended before this are expired
+  const t = parseDate(todayStr());
+  const d = new Date(t.getFullYear(), t.getMonth() - SCHED_KEEP_MONTHS, 1);
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(t.getDate(), lastDay));
+  return dstr(d);
+}
+function schedulePurge(){
+  if(!isManager || !db || !promosLoaded || !schedLoaded) return;
+  if(purgeBusy || purgeGaveUp) return;
+  if(!expiredPromos.length && !expiredScheds.length) return;
+  clearTimeout(purgeT);
+  purgeT = setTimeout(runPurge, 2500);
+}
+async function clockLooksRight(){
+  // never delete off the back of a wrong device clock — compare with the server's
+  if(offline) return true;
+  try{
+    const r = await fetch(location.href.split("#")[0], { method:"HEAD", cache:"no-store" });
+    const t = Date.parse(r.headers.get("date") || "");
+    return isNaN(t) ? true : Math.abs(Date.now() - t) < 36 * 3600 * 1000;
+  }catch(e){ return false; }
+}
+async function runPurge(){
+  if(purgeBusy || !isManager || !db) return;
+  purgeBusy = true;
+  try{
+    if(!(await clockLooksRight())){ purgeGaveUp = true; return; }
+    try{
+      for(const p of expiredPromos.slice(0, 40)){
+        if(!offline){
+          const imgs = await db.collection("promoimgs").where("date", "==", p.date).get();
+          for(const d of imgs.docs) await d.ref.delete();
+        }
+        await db.doc("promos/" + p.id).delete();
+        delete promoImgCache[p.date];
+      }
+    }catch(e){ purgeGaveUp = true; }
+    try{
+      for(const w of expiredScheds.slice(0, 40)) await db.doc("settings/" + w.docId).delete();
+    }catch(e){ purgeGaveUp = true; }
+  }finally{ purgeBusy = false; }
+}
+
+// ---------- team access ----------
+// When someone leaves, a manager removes them (settings/access, manager-only
+// writes). A device signed in under a removed name is locked out of the board,
+// and removed names can't be picked again.
+let access = { removed: [] };  // [{name, keys:[lowercased names], uids:[device ids], at, by}]
+let accessLoaded = false;
+let lockedHint = !!lsGet("sto.locked", false); // last known state, so a locked device starts locked
+let subLocked = false;         // lock state the live subscriptions were opened with
+let wasLocked = false;
+function nameKey(s){ return cleanName(s).toLowerCase(); }
+function removedList(){ return Array.isArray(access.removed) ? access.removed : []; }
+function parseAccess(data){
+  const list = Array.isArray(data && data.removed) ? data.removed : [];
+  const strs = (a, max) => (Array.isArray(a) ? a : []).filter(x => typeof x === "string" && x).slice(0, max);
+  return { removed: list.filter(r => r && typeof r.name === "string").slice(-300).map(r => ({
+    name: cleanName(r.name), keys: strs(r.keys, 12).map(nameKey), uids: strs(r.uids, 20),
+    at: String(r.at || ""), by: cleanName(r.by || "")
+  })).filter(r => r.keys.length) };
+}
+function isRemovedName(n){
+  const k = nameKey(n);
+  return !!k && removedList().some(r => r.keys.includes(k));
+}
+function isLockedOut(){
+  if(offline || isManager) return false;   // managers always get in
+  if(!accessLoaded) return lockedHint;
+  const u = auth && auth.currentUser ? auth.currentUser.uid : "";
+  return isRemovedName(me) || !!(u && removedList().some(r => r.uids.includes(u)));
+}
+function syncLockHint(){
+  const l = isLockedOut();
+  if(accessLoaded && l !== lockedHint){ lockedHint = l; lsSet("sto.locked", l); }
+  return l;
 }
 function weekScheduleFor(ds){ // the published schedule whose week contains this date
   return schedules.find(s => s.weekStart <= ds && ds <= addDaysStr(s.weekStart, 6)) || null;
@@ -595,10 +725,47 @@ function subscribe(){
   const onErr = e => {
     if(e && e.code === "revoked") showBanner("Your access to the shared board changed. Reload the page.");
   };
+  const locked = subLocked = syncLockHint();
+  expiredPromos = []; expiredScheds = []; promosLoaded = false; schedLoaded = false;
+  unsubs.push(db.collection("settings").onSnapshot(s => {
+    const byWeek = {};
+    const gone = [];
+    const cut = schedCutoff();
+    let acc = { removed: [] };
+    s.docs.forEach(d => {
+      if(!d.exists) return;
+      if(d.id === "access"){ acc = parseAccess(d.data()); return; }
+      if(d.id !== "schedule" && d.id.indexOf("schedule-") !== 0) return;
+      const data = d.data() || {};
+      if(!DATE_RE.test(String(data.weekStart)) || !Array.isArray(data.rows)) return;
+      if(addDaysStr(data.weekStart, 6) < cut){ gone.push({ docId: d.id, weekStart: data.weekStart }); return; }
+      const entry = { ...data, docId: d.id };
+      // prefer the per-week doc over the old single "schedule" doc for the same week
+      if(!byWeek[data.weekStart] || d.id !== "schedule") byWeek[data.weekStart] = entry;
+    });
+    access = acc; accessLoaded = true;
+    if(syncLockHint() !== subLocked){ subscribe(); return; } // access changed — reopen (or close) the board
+    if(subLocked){ render(); return; }
+    schedules = Object.values(byWeek).sort((a,b) => String(a.weekStart).localeCompare(String(b.weekStart)));
+    expiredScheds = gone; schedLoaded = true;
+    if(selSchedWeek && !schedules.some(x => x.weekStart === selSchedWeek)) selSchedWeek = null;
+    afterData();
+  }, onErr));
+  if(locked){
+    // removed from the team: nothing else is loaded onto this device
+    requests = []; decisions = {}; shifts = []; schedules = []; promos = []; dayCounts = {};
+    promoImgCache = {};
+    updateBadges(); render();
+    return;
+  }
   unsubs.push(db.collection("promos").onSnapshot(s => {
-    promos = s.docs.filter(d => d.exists).map(d => ({ id: d.id, ...(d.data()||{}) }))
-      .filter(p => DATE_RE.test(String(p.date)) && Array.isArray(p.lines))
+    const all = s.docs.filter(d => d.exists).map(d => ({ id: d.id, ...(d.data()||{}) }))
+      .filter(p => DATE_RE.test(String(p.date)) && Array.isArray(p.lines));
+    const cut = promoCutoff();
+    expiredPromos = all.filter(p => String(p.date) < cut).map(p => ({ id: p.id, date: p.date }));
+    promos = all.filter(p => String(p.date) >= cut)
       .sort((a,b) => String(b.date).localeCompare(String(a.date))).slice(0,14);
+    promosLoaded = true;
     afterData();
   }, onErr));
   unsubs.push(db.collection("meta").onSnapshot(s => {
@@ -634,21 +801,6 @@ function subscribe(){
     decisions = next;
     afterData();
   }, onErr));
-  unsubs.push(db.collection("settings").onSnapshot(s => {
-    const byWeek = {};
-    s.docs.forEach(d => {
-      if(!d.exists) return;
-      if(d.id !== "schedule" && d.id.indexOf("schedule-") !== 0) return;
-      const data = d.data() || {};
-      if(!DATE_RE.test(String(data.weekStart)) || !Array.isArray(data.rows)) return;
-      const entry = { ...data, docId: d.id };
-      // prefer the per-week doc over the old single "schedule" doc for the same week
-      if(!byWeek[data.weekStart] || d.id !== "schedule") byWeek[data.weekStart] = entry;
-    });
-    schedules = Object.values(byWeek).sort((a,b) => String(a.weekStart).localeCompare(String(b.weekStart)));
-    if(selSchedWeek && !schedules.some(x => x.weekStart === selSchedWeek)) selSchedWeek = null;
-    afterData();
-  }, onErr));
   unsubs.push(db.collection("shifts").onSnapshot(s => {
     shifts = s.docs.filter(d => d.exists).map(d => ({ id: d.id, ...(d.data()||{}) }))
       .filter(x => DATE_RE.test(String(x.date)));
@@ -677,7 +829,7 @@ function subscribe(){
   }, onErr));
 }
 
-function afterData(){ updateBadges(); render(); scheduleHeal(); }
+function afterData(){ updateBadges(); render(); scheduleHeal(); schedulePurge(); }
 
 // ---------- shared per-day counts (for busy-day flags without exposing names) ----------
 function dayCountAll(ds){
@@ -777,9 +929,25 @@ function renderShell(){
   $("#bellBtn").addEventListener("click", openNotifications);
   refreshIdentity();
 }
+function myRole(){
+  // the role printed next to this person on the newest schedule that lists them
+  if(!me) return "";
+  const k = nameKey(me), single = !k.includes(" ");
+  for(let i = schedules.length - 1; i >= 0; i--){
+    const rows = Array.isArray(schedules[i].rows) ? schedules[i].rows : [];
+    let hit = rows.filter(r => nameKey(r.name) === k);
+    if(!hit.length && single) hit = rows.filter(r => nameKey(firstName(r.name)) === k);
+    if(hit.length === 1 && hit[0].role) return cleanText(hit[0].role, 30);
+    if(hit.length) break; // two people share that first name — don't guess
+  }
+  const saved = lsGet("sto.role", "");
+  return saved === "Leadership" || saved === "Budtender" ? saved : "";
+}
 function refreshIdentity(){
   $("#idName").textContent = me || "Set your name";
   $("#idAvatar").textContent = initials(me);
+  const role = myRole(), rl = $("#idRole");
+  rl.textContent = role; rl.hidden = !role;
 }
 function toast(msg){
   const t = document.createElement("div");
@@ -791,8 +959,28 @@ let bannerMsg = "";
 function showBanner(m){ bannerMsg = m; render(); }
 
 // ---------- render ----------
+function viewLocked(){
+  return `<div class="card lockcard">
+    <div class="lockic">🔒</div>
+    <h2>Your access has been removed</h2>
+    <p class="lead">${me ? `<b>${esc(me)}</b> is` : "This device is"} no longer on the Sunburn Orlando team board. If you think this is a mistake, talk to a manager.</p>
+    <button class="linkbtn" data-mgrsignin>Manager sign-in</button>
+  </div>`;
+}
 function render(){
   const m = $("#main");
+  const locked = isLockedOut();
+  $("#tabbar").hidden = locked;
+  $("#bellBtn").hidden = locked;
+  refreshIdentity();
+  if(locked){
+    if(!wasLocked) $$(".overlay").forEach(o => o.remove()); // close anything left open
+    wasLocked = true;
+    m.innerHTML = viewLocked();
+    m.querySelector("[data-mgrsignin]").addEventListener("click", openIdentity);
+    return;
+  }
+  wasLocked = false;
   let html = "";
   if(offline){
     html += `<div class="banner warn"><span>📴</span><div><b>Setup mode.</b> Firebase isn't configured yet, so this copy isn't connected to the shared team board — anything you enter is saved on this device only.</div></div>`;
@@ -901,7 +1089,7 @@ function knownNames(){
   requests.forEach(r => { if(r.name) s.add(cleanName(r.name)); });
   shifts.forEach(x => { if(x.name) s.add(cleanName(x.name)); if(x.claimedBy) s.add(cleanName(x.claimedBy)); });
   schedules.forEach(w => (w.rows||[]).forEach(r => { if(r.name) s.add(cleanName(r.name)); }));
-  return Array.from(s).filter(Boolean).sort();
+  return Array.from(s).filter(n => n && !isRemovedName(n)).sort();
 }
 
 // ===== Tab: calendar =====
@@ -962,7 +1150,7 @@ function schedEditorCard(sched){
   <div class="card">
     <details class="past" ${schedEditorOpen || !sched ? "open" : ""} id="sc-editor">
       <summary>Add or update a week (managers)</summary>
-      <div class="hint" style="margin-top:8px">Each week is stored separately — every week you publish is added to the week menu above, so the team can flip between them.</div>
+      <div class="hint" style="margin-top:8px">Each week is stored separately — every week you publish is added to the week menu above, so the team can flip between them. Weeks are removed automatically one month after they end.</div>
       <div class="field" style="margin-top:12px">
         <label for="sc-pdf">Import from the schedule PDF</label>
         <div class="hint" style="margin-bottom:6px">Pick the weekly schedule PDF — the week and every row below fill in automatically. Check them over, then Publish.</div>
@@ -1139,6 +1327,7 @@ function viewDeals(){
     html += `<div class="card">
     <details class="past" ${promoEditorOpen ? "open" : ""} id="promo-editor">
       <summary>Post or update today's deals (managers)</summary>
+      <div class="hint" style="margin-top:8px">Deals are removed automatically ${PROMO_KEEP_DAYS} days after their date.</div>
       <div class="field" style="margin-top:12px">
         <label for="promo-text">Deals — one per line</label>
         <textarea id="promo-text" rows="8" placeholder="e.g. 30% off all Sunburn flower">${esc(promoDraft != null ? promoDraft : (isToday && latest ? (latest.lines||[]).join("\n") : ""))}</textarea>
@@ -1328,6 +1517,7 @@ function viewRequests(){
     ${past.length ? `<details class="past"><summary>Past requests (${past.length})</summary>${past.slice(-60).reverse().map(r => reqCard(r)).join("")}</details>` : ""}
     ${isManager ? `<div class="mgrtools">
       <button class="btn quiet sm" id="exportCsv">⬇ Export CSV (payroll)</button>
+      <button class="btn quiet sm" id="teamAccess">👥 Team access</button>
       <span class="hint">Manager tools — you're signed in as a manager.</span>
     </div>` : ""}
   </div>`;
@@ -1399,7 +1589,7 @@ function wire(root){
   const fN = root.querySelector("#f-name");
   if(fN){
     const saveDraft = () => lsSet("sto.draft", form);
-    fN.addEventListener("change", () => { setMe(cleanName(fN.value)); });
+    fN.addEventListener("change", () => { if(!setMe(cleanName(fN.value))) fN.value = me; });
     root.querySelector("#f-type").addEventListener("change", e => { form.type = e.target.value === "PTO" ? "PTO" : "Unpaid"; saveDraft(); });
     root.querySelector("#f-role").addEventListener("change", e => { form.role = e.target.value === "Leadership" ? "Leadership" : "Budtender"; lsSet("sto.role", form.role); saveDraft(); });
     root.querySelector("#f-start").addEventListener("change", e => {
@@ -1444,6 +1634,8 @@ function wire(root){
   root.querySelectorAll("[data-delshift]").forEach(b => b.addEventListener("click", () => deleteShift(b.dataset.delshift)));
   const ex = root.querySelector("#exportCsv");
   if(ex) ex.addEventListener("click", exportCsv);
+  const ta = root.querySelector("#teamAccess");
+  if(ta) ta.addEventListener("click", openTeamAccess);
   // schedule week navigation
   const pickWeek = w => { selSchedWeek = w; schedDraft = null; schedWeekDraft = null; render(); };
   const scSel = root.querySelector("#sc-weeksel");
@@ -1504,9 +1696,15 @@ function focusNote(){
   if(el) el.focus();
 }
 function setMe(name){
-  me = cleanName(name);
+  const v = cleanName(name);
+  if(v && !isManager && !offline && nameKey(v) !== nameKey(me) && isRemovedName(v)){
+    toast("That name is no longer on the team board — see a manager.");
+    return false;
+  }
+  me = v;
   lsSet("sto.me", me);
   refreshIdentity();
+  return true;
 }
 
 // ---------- actions ----------
@@ -1519,7 +1717,7 @@ function needName(){
 async function submitRequest(){
   const name = cleanName($("#f-name") ? $("#f-name").value : me);
   if(!name){ toast("Enter your name first."); return; }
-  setMe(name);
+  if(!setMe(name)) return;
   const start = form.start, end = form.end || form.start;
   if(!DATE_RE.test(start||"") || !DATE_RE.test(end||"")){ toast("Pick your dates."); return; }
   if(end < start){ toast("Last day can't be before first day."); return; }
@@ -1705,20 +1903,24 @@ function sheet(innerHtml, onwire){
 }
 function openIdentity(){
   const mgrEmail = auth && auth.currentUser && !auth.currentUser.isAnonymous ? (auth.currentUser.email || "manager") : "";
+  const locked = isLockedOut(); // removed from the team: only the manager sign-in is offered
   const ov = sheet(`
+    ${locked ? `<h2>Manager sign-in</h2>` : `
     <h2>Who are you?</h2>
     <p class="lead" style="color:var(--muted); font-size:13.5px; margin:0 0 12px">
       Your name goes on your requests and shift posts, and is remembered on this device.</p>
     <div class="field">
       <label for="id-input">Your name</label>
-      <input id="id-input" list="names" maxlength="40" value="${esc(me)}" placeholder="First and last name">
+      <input id="id-input" list="id-names" maxlength="40" value="${esc(me)}" placeholder="First and last name">
+      <datalist id="id-names">${knownNames().map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist>
     </div>
-    <button class="btn primary" id="id-save" style="width:100%">Save</button>
+    <button class="btn primary" id="id-save" style="width:100%">Save</button>`}
+    ${isManager ? `<button class="btn quiet" id="id-team" style="width:100%; margin-top:10px">👥 Team access — remove someone who left</button>` : ""}
     ${offline || !auth ? "" : (mgrEmail ? `
     <div class="banner info" style="margin-top:16px; margin-bottom:0"><span>🔑</span>
       <div>Manager: signed in as <b>${esc(mgrEmail)}</b>.
       <button class="linkbtn" id="mgr-signout">Sign out</button></div></div>` : `
-    <details style="margin-top:16px">
+    <details style="margin-top:${locked ? 4 : 16}px" ${locked ? "open" : ""}>
       <summary class="hint" style="cursor:pointer; font-weight:600">Manager sign-in</summary>
       <div class="field" style="margin-top:10px">
         <label for="mgr-email">Manager email</label>
@@ -1732,14 +1934,19 @@ function openIdentity(){
     </details>`)}
   `, ov => {
     const inp = ov.querySelector("#id-input");
-    inp.focus();
-    const save = () => {
-      const v = cleanName(inp.value);
-      if(!v){ inp.focus(); return; }
-      setMe(v); ov.remove(); render();
-    };
-    ov.querySelector("#id-save").addEventListener("click", save);
-    inp.addEventListener("keydown", e => { if(e.key === "Enter") save(); });
+    if(inp){
+      inp.focus();
+      const save = () => {
+        const v = cleanName(inp.value);
+        if(!v){ inp.focus(); return; }
+        if(!setMe(v)){ inp.select(); return; }
+        ov.remove(); render();
+      };
+      ov.querySelector("#id-save").addEventListener("click", save);
+      inp.addEventListener("keydown", e => { if(e.key === "Enter") save(); });
+    }
+    const tm = ov.querySelector("#id-team");
+    if(tm) tm.addEventListener("click", () => { ov.remove(); openTeamAccess(); });
     const si = ov.querySelector("#mgr-signin");
     if(si) si.addEventListener("click", async () => {
       const em = ov.querySelector("#mgr-email").value.trim();
@@ -1762,6 +1969,142 @@ function openIdentity(){
       toast("Signed out of manager mode.");
     });
   });
+}
+
+// ---------- team access (managers) ----------
+function teamNames(){ // everyone the board knows about who still has access, one entry per person-name
+  const seen = new Set();
+  return knownNames().filter(n => { const k = nameKey(n); if(seen.has(k)) return false; seen.add(k); return true; });
+}
+function rosterRole(name){
+  const k = nameKey(name);
+  for(let i = schedules.length - 1; i >= 0; i--){
+    const r = (schedules[i].rows||[]).find(x => nameKey(x.name) === k);
+    if(r) return cleanText(r.role, 30);
+  }
+  return "";
+}
+function akaCandidates(name){
+  // other names on the board that may be the same person (people often sign in with a first name only)
+  const k = nameKey(name), f = nameKey(firstName(name));
+  const sameFirst = teamNames().filter(x => nameKey(x) !== k && nameKey(firstName(x)) === f);
+  const fuller = sameFirst.filter(x => nameKey(x) !== f);
+  const out = [];
+  if(k !== f){
+    const bare = sameFirst.find(x => nameKey(x) === f) || firstName(cleanName(name));
+    out.push({ name: bare, key: f, checked: !fuller.length, shared: fuller.length > 0 });
+  }
+  fuller.forEach(x => out.push({ name: x, key: nameKey(x), checked: false, shared: false }));
+  return out;
+}
+async function saveAccess(next){
+  next = next.slice(-300);
+  const uids = Array.from(new Set(next.reduce((a, r) => a.concat(r.uids || []), [])));
+  try{
+    await db.doc("settings/access").set({ removed: next, uids, updatedAt: new Date().toISOString(), by: me || "Manager" });
+    access = { removed: next };
+    return true;
+  }catch(e){
+    toast(e && e.code === "permission-denied"
+      ? "Couldn't update team access — the board didn't accept the change. Check you're signed in as a manager."
+      : "Couldn't update team access — check your connection and try again.");
+    return false;
+  }
+}
+async function removeAccess(name, extraKeys){
+  const keys = Array.from(new Set([nameKey(name)].concat(extraKeys || []))).filter(Boolean);
+  if(!keys.length) return false;
+  if(me && keys.includes(nameKey(me))){ toast("That's the name on this device — you can't remove yourself."); return false; }
+  // also lock the devices this person posted from — but never one a teammate has used too
+  const mine = auth && auth.currentUser ? auth.currentUser.uid : "";
+  const theirs = new Set(), others = new Set();
+  requests.concat(shifts).forEach(x => {
+    const u = x.ownerUid;
+    if(typeof u !== "string" || !u || u === "local" || u === mine) return;
+    (keys.includes(nameKey(x.name)) ? theirs : others).add(u);
+  });
+  const uids = Array.from(theirs).filter(u => !others.has(u)).slice(0, 20);
+  const entry = { name: cleanName(name), keys: keys.slice(0, 12), uids, at: new Date().toISOString(), by: me || "Manager" };
+  return saveAccess(removedList().concat(entry));
+}
+function openTeamAccess(){
+  if(!isManager) return;
+  let confirming = null; // name whose removal is being confirmed
+  const ov = sheet(`<h2>Team access</h2><div id="ta-body"></div>`);
+  const body = ov.querySelector("#ta-body");
+  const paint = () => {
+    const active = teamNames();
+    const removed = removedList();
+    const cands = confirming ? akaCandidates(confirming) : [];
+    const row = n => n !== confirming ? `
+      <div class="member"><div class="who"><div class="n">${esc(n)}</div>${rosterRole(n) ? `<div class="r">${esc(rosterRole(n))}</div>` : ""}</div>
+        <button class="btn quiet sm" data-taremove="${esc(n)}">Remove access</button></div>` : `
+      <div class="member confirming">
+        <div class="q">Remove ${esc(n)}'s access?</div>
+        <div class="hint">Their device locks out of the board the next time it's online. Their past requests stay on record.</div>
+        ${cands.length ? `<div class="hint" style="margin-top:9px">Also lock these names, if they're the same person:</div>` +
+          cands.map((c, i) => `<label class="aka"><input type="checkbox" data-aka="${i}" ${c.checked ? "checked" : ""}>
+            <span>${esc(c.name)}${c.shared ? ` <span class="hint">— someone else on the team shares this first name</span>` : ""}</span></label>`).join("") : ""}
+        <div style="display:flex; gap:7px; margin-top:12px">
+          <button class="btn bad sm" id="ta-yes">Remove access</button>
+          <button class="btn quiet sm" id="ta-no">Back</button>
+        </div>
+      </div>`;
+    body.innerHTML = `
+      <p class="lead" style="color:var(--muted); font-size:13.5px; margin:0 0 4px">When someone leaves the team, remove them here.
+        Their device is locked out of the board, and their name can't be used to get back in.</p>
+      <div class="sechead" style="margin-top:14px"><h3>Has access</h3><span class="n">${active.length}</span></div>
+      ${active.length ? active.map(row).join("") : `<div class="empty">No names on the board yet.</div>`}
+      ${confirming && !active.includes(confirming) ? row(confirming) : ""}
+      <div class="field" style="margin:14px 0 0">
+        <label for="ta-name">Someone not listed?</label>
+        <div class="inline-add">
+          <input id="ta-name" maxlength="40" placeholder="The name they used in the app">
+          <button class="btn quiet sm" id="ta-add">Remove</button>
+        </div>
+      </div>
+      <div class="sechead"><h3>Removed</h3><span class="n">${removed.length}</span></div>
+      ${removed.length ? removed.map((r, i) => `
+        <div class="member"><div class="who"><div class="n">${esc(r.name)}</div>
+          <div class="r">Removed ${esc(ago(r.at))}${r.by ? " by " + esc(r.by) : ""}${
+            r.keys.length > 1 ? " · also “" + esc(r.keys.filter(k => k !== nameKey(r.name)).join("”, “")) + "”" : ""}</div></div>
+          <button class="btn quiet sm" data-tarestore="${i}">Restore</button></div>`).reverse().join("")
+        : `<div class="empty">Nobody has been removed.</div>`}`;
+    body.querySelectorAll("[data-taremove]").forEach(b => b.addEventListener("click", () => { confirming = b.dataset.taremove; paint(); }));
+    const add = body.querySelector("#ta-add"), addInp = body.querySelector("#ta-name");
+    const addGo = () => {
+      const v = cleanName(addInp.value);
+      if(!v){ addInp.focus(); return; }
+      if(isRemovedName(v)){ toast(v + " has already been removed."); return; }
+      confirming = teamNames().find(n => nameKey(n) === nameKey(v)) || v; paint();
+    };
+    add.addEventListener("click", addGo);
+    addInp.addEventListener("keydown", e => { if(e.key === "Enter") addGo(); });
+    const no = body.querySelector("#ta-no");
+    if(no) no.addEventListener("click", () => { confirming = null; paint(); });
+    const yes = body.querySelector("#ta-yes");
+    if(yes){
+      yes.scrollIntoView({ block: "nearest" });
+      yes.addEventListener("click", async () => {
+        const extra = Array.from(body.querySelectorAll("[data-aka]")).filter(c => c.checked).map(c => cands[Number(c.dataset.aka)].key);
+        const name = confirming;
+        yes.disabled = true;
+        if(await removeAccess(name, extra)){
+          confirming = null;
+          toast(name + "'s access has been removed.");
+          render();
+        }
+        paint();
+      });
+    }
+    body.querySelectorAll("[data-tarestore]").forEach(b => b.addEventListener("click", async () => {
+      const r = removedList()[Number(b.dataset.tarestore)]; if(!r) return;
+      b.disabled = true;
+      if(await saveAccess(removedList().filter(x => x !== r))){ toast(r.name + " can use the board again."); render(); }
+      paint();
+    }));
+  };
+  paint();
 }
 function openNotifications(){
   const evs = feedEvents();
