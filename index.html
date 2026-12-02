@@ -301,6 +301,17 @@
   .member.confirming .hint{color:var(--bad-soft-ink)}
   .aka{display:flex; align-items:center; gap:8px; font-weight:500; font-size:13.5px; margin:8px 0 0}
   .aka input{width:auto; flex:none}
+  .member.pick{width:100%; background:none; border:0; border-bottom:1px solid var(--line); color:inherit;
+    font:inherit; text-align:left; padding:11px 2px}
+  .member.pick:last-of-type{border-bottom:0}
+  .member.pick .go{color:var(--muted); font-size:18px; font-weight:700; flex:none}
+  .idguess{display:flex; align-items:center; gap:10px; border:1.5px solid var(--accent); border-radius:12px;
+    padding:12px 13px; background:var(--accent-soft)}
+  .idguess .who{flex:1; min-width:0}
+  .idguess .n{font-weight:800; font-size:15.5px}
+  .idguess .r{font-size:12px; color:var(--accent-soft-ink)}
+  .youtag{font-size:9.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; vertical-align:1px;
+    background:var(--accent); color:var(--accent-ink); border-radius:4px; padding:1px 5px; margin-left:3px}
   .inline-add{display:flex; gap:8px}
   .inline-add input{flex:1; min-width:0}
   .mgrtools{display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:8px}
@@ -555,6 +566,109 @@ let lockedHint = !!lsGet("sto.locked", false); // last known state, so a locked 
 let subLocked = false;         // lock state the live subscriptions were opened with
 let wasLocked = false;
 function nameKey(s){ return cleanName(s).toLowerCase(); }
+
+// ---------- who am I on the schedule ----------
+// People used to type their name freehand ("Aaron"), which doesn't always match
+// their schedule row ("Aaron Hayslett"). Each person confirms their schedule
+// name once; from then on that exact name goes on their requests and swaps.
+let myAka = lsGet("sto.aka", []);            // name(s) this person used here before confirming
+if(!Array.isArray(myAka)) myAka = [];
+let schedSkip = lsGet("sto.schedSkip", "");  // set when they said "I'm not on the schedule yet"
+const askedNames = new Set();                // asked once per app open, not on every refresh
+function isMe(n){
+  const k = nameKey(n);
+  return !!k && !!me && (k === nameKey(me) || myAka.includes(k));
+}
+function roster(){ // everyone on the published schedules: [{name, role}], newest spelling wins
+  const seen = new Map();
+  for(let i = schedules.length - 1; i >= 0; i--){
+    (Array.isArray(schedules[i].rows) ? schedules[i].rows : []).slice(0, 60).forEach(r => {
+      const n = cleanName(r.name), k = nameKey(n);
+      if(k && !seen.has(k) && !isRemovedName(n)) seen.set(k, { name: n, role: cleanText(r.role, 30) });
+    });
+  }
+  return Array.from(seen.values()).sort((a, b) => a.name.localeCompare(b.name));
+}
+function onRoster(n){
+  const k = nameKey(n);
+  return (k && roster().find(p => nameKey(p.name) === k)) || null;
+}
+function identitySettled(){ return !me || !!onRoster(me) || schedSkip === nameKey(me); }
+function guessRoster(list){ // best guess at which schedule row is this person, or null
+  const parts = nameKey(me).split(" "), f = parts[0] || "", l = parts.length > 1 ? parts[parts.length - 1] : "";
+  if(!f) return null;
+  const scored = list.map(p => {
+    const pp = nameKey(p.name).split(" "), pf = pp[0], pl = pp.length > 1 ? pp[pp.length - 1] : "";
+    let sc = 0;
+    if(pf === f) sc += 3;
+    else if(f.length >= 3 && pf.length >= 3 && (pf.startsWith(f) || f.startsWith(pf))) sc += 2; // "Julie" / "Julieanne"
+    if(l && pl){
+      const li = l.replace(/\./g, "");
+      if(pl === l) sc += 3;
+      else if(li && pl.startsWith(li)) sc += 1;  // "Kason S."
+      else sc -= 3;                              // a different last name
+    }
+    return { p, sc };
+  }).sort((a, b) => b.sc - a.sc);
+  return scored.length && scored[0].sc >= 2 && (scored.length < 2 || scored[0].sc > scored[1].sc) ? scored[0].p : null;
+}
+function adoptSchedName(p){
+  const old = nameKey(me), k = nameKey(p.name);
+  // keep the old freehand name so their earlier requests and posts still count as theirs
+  myAka = old && old !== k && !onRoster(me) ? myAka.filter(a => a !== old).concat(old).slice(-4) : (old === k ? myAka : []);
+  myAka = myAka.filter(a => a !== k);
+  lsSet("sto.aka", myAka);
+  schedSkip = ""; lsSet("sto.schedSkip", "");
+  me = p.name; lsSet("sto.me", me);
+  refreshIdentity();
+}
+function openSchedConfirm(onDone){
+  const list = roster();
+  if(!list.length){ if(!me) openIdentity(); return; }
+  if(me) askedNames.add(nameKey(me));
+  const guess = me ? guessRoster(list) : null;
+  const rest = list.filter(p => p !== guess);
+  const who = p => `<div class="who"><div class="n">${esc(p.name)}</div>${p.role ? `<div class="r">${esc(p.role)}</div>` : ""}</div>`;
+  sheet(`
+    <h2>${me ? "Confirm your name on the schedule" : "Who are you?"}</h2>
+    <p class="lead" style="color:var(--muted); font-size:13.5px; margin:0 0 12px">${me
+      ? `You're signed in as <b style="color:var(--ink)">${esc(me)}</b>. Pick how your name appears on the team schedule, so shift swaps and time off land on the right row.`
+      : "Pick your name as it appears on the team schedule."}</p>
+    ${guess ? `<div class="idguess">${who(guess)}<button class="btn primary sm" data-pickme="${list.indexOf(guess)}">That's me</button></div>
+      <div class="sechead"><h3>Not you? Pick your name</h3></div>` : ""}
+    ${rest.map(p => `<button class="member pick" data-pickme="${list.indexOf(p)}">${who(p)}<span class="go">›</span></button>`).join("")}
+    <div style="margin-top:14px; text-align:center"><button class="linkbtn" id="sn-skip">I'm not on the schedule yet</button></div>
+  `, ov => {
+    ov.querySelectorAll("[data-pickme]").forEach(b => b.addEventListener("click", () => {
+      const p = list[Number(b.dataset.pickme)]; if(!p) return;
+      adoptSchedName(p);
+      ov.remove();
+      toast("You're set as " + p.name + " ✓");
+      render();
+      if(onDone) onDone();
+    }));
+    ov.querySelector("#sn-skip").addEventListener("click", () => {
+      ov.remove();
+      if(!me){ openIdentity(); return; }
+      schedSkip = nameKey(me); lsSet("sto.schedSkip", schedSkip);
+      if(onDone) onDone();
+    });
+  });
+}
+function checkIdentity(){
+  // once the schedule is loaded, make sure this person is tied to their schedule row
+  if(!ready || !schedLoaded || !me || isLockedOut()) return;
+  const p = onRoster(me);
+  if(p){ if(p.name !== me){ me = p.name; lsSet("sto.me", me); refreshIdentity(); } return; }
+  if(schedSkip === nameKey(me) || askedNames.has(nameKey(me)) || !roster().length) return;
+  if(document.querySelector(".overlay")) return;
+  openSchedConfirm();
+}
+function needSchedName(then){ // before a shift post/pickup: true = paused to confirm first
+  if(identitySettled() || !roster().length) return false;
+  openSchedConfirm(then);
+  return true;
+}
 function removedList(){ return Array.isArray(access.removed) ? access.removed : []; }
 function parseAccess(data){
   const list = Array.isArray(data && data.removed) ? data.removed : [];
@@ -572,7 +686,7 @@ function isLockedOut(){
   if(offline || isManager) return false;   // managers always get in
   if(!accessLoaded) return lockedHint;
   const u = auth && auth.currentUser ? auth.currentUser.uid : "";
-  return isRemovedName(me) || !!(u && removedList().some(r => r.uids.includes(u)));
+  return isRemovedName(me) || myAka.some(isRemovedName) || !!(u && removedList().some(r => r.uids.includes(u)));
 }
 function syncLockHint(){
   const l = isLockedOut();
@@ -890,7 +1004,7 @@ function subscribe(){
         if(!knownDecisionIds.has(id)){
           knownDecisionIds.add(id);
           const r = requests.find(x => x.id === id);
-          if(r && me && r.name === me){
+          if(r && isMe(r.name)){
             const st = next[id].status === "approved" ? "approved ✅" : "denied ❌";
             toast("Your " + fmtRange(r) + " request was " + st);
           }
@@ -908,7 +1022,7 @@ function subscribe(){
     shifts.sort((a,b) => String(a.date).localeCompare(String(b.date)));
     if(knownClaimKeys){
       shifts.forEach(sh => {
-        if(sh.claimedBy && !knownClaimKeys.has(sh.id) && me && sh.name === me){
+        if(sh.claimedBy && !knownClaimKeys.has(sh.id) && isMe(sh.name)){
           toast(cleanName(sh.claimedBy) + " picked up your " + fmtDay(sh.date) + " shift 🎉");
         }
         if(sh.claimedBy) knownClaimKeys.add(sh.id);
@@ -918,7 +1032,7 @@ function subscribe(){
     }
     if(knownSwapOkIds){
       shifts.forEach(sh => {
-        if(sh.approvedBy && !knownSwapOkIds.has(sh.id) && me && (sh.name === me || sh.claimedBy === me)){
+        if(sh.approvedBy && !knownSwapOkIds.has(sh.id) && me && (isMe(sh.name) || isMe(sh.claimedBy))){
           toast("Swap confirmed ✅ " + cleanName(sh.claimedBy) + " covers " + fmtDay(sh.date) + ".");
         }
         if(sh.approvedBy) knownSwapOkIds.add(sh.id);
@@ -930,7 +1044,7 @@ function subscribe(){
   }, onErr));
 }
 
-function afterData(){ updateBadges(); render(); scheduleHeal(); schedulePurge(); }
+function afterData(){ updateBadges(); render(); scheduleHeal(); schedulePurge(); checkIdentity(); }
 
 // ---------- shared per-day counts (for busy-day flags without exposing names) ----------
 function dayCountAll(ds){
@@ -1003,7 +1117,7 @@ function unreadCount(){
       : e.kind === "swapOk" ? e.s.approvedBy
       : e.kind === "promo" ? e.p.by
       : (e.d && e.d.by);
-    return !(me && author === me);
+    return !(isMe(author));
   }).length;
 }
 function updateBadges(){
@@ -1106,14 +1220,14 @@ function viewRequestForm(){
   const single = f.start && f.start === f.end;
   const days = (f.start && f.end) ? expandDays(f.start, f.end) : [];
   const hot = days.filter(d => (isManager || offline
-    ? dayLoad(d).filter(r => r.name !== me).length
+    ? dayLoad(d).filter(r => !isMe(r.name)).length
     : Math.max(0, dayCountAll(d) - dayLoad(d).length)) >= HOT_THRESHOLD);
   let warn = "";
   if(hot.length){
     warn = `<div class="banner warn"><span>⚠️</span><div><b>Heads up — busy day${hot.length>1?"s":""}.</b> ${
       esc(hot.map(fmtDay).join(", "))} already ${hot.length>1?"have":"has"} ${HOT_THRESHOLD}+ time-off requests. Yours can still be submitted, but it may be denied for coverage.</div></div>`;
   }
-  const mineUpcoming = requests.filter(r => r.name === me && r.end >= todayStr() && !r.cancelled);
+  const mineUpcoming = requests.filter(r => isMe(r.name) && r.end >= todayStr() && !r.cancelled);
   return `
   <div class="card">
     <h2>Request time off</h2>
@@ -1315,7 +1429,7 @@ function viewSchedule(){
         </tr></thead>
         <tbody>
           ${rows.map((r, ri) => `<tr>
-            <td><div class="nm">${esc(r.name)}</div><div class="rl">${esc(r.role)}</div></td>
+            <td><div class="nm">${esc(r.name)}${me && nameKey(r.name) === nameKey(me) ? ` <span class="youtag">You</span>` : ""}</div><div class="rl">${esc(r.role)}</div></td>
             ${dayHeads.map((h,i) => schedCellHtml(grid[ri][i], h.ds===today)).join("")}
           </tr>`).join("")}
         </tbody>
@@ -1548,7 +1662,7 @@ function reqCard(r, opts){
   opts = opts || {};
   const st = statusOf(r);
   const d = decisions[r.id];
-  const mine = me && r.name === me;
+  const mine = isMe(r.name);
   const canDecide = isManager && st === "pending";
   const canCancel = mine && !r.cancelled && st !== "denied" && r.end >= todayStr();
   const hotDays = expandDays(r.start, r.end).filter(day => dayCountAll(day) >= HOT_THRESHOLD);
@@ -1587,8 +1701,8 @@ function viewRequests(){
   const today = todayStr();
   const match = r => {
     const st = statusOf(r);
-    const visible = st !== "cancelled" || (me && r.name === me);
-    if(reqFilter === "mine") return me && r.name === me;
+    const visible = st !== "cancelled" || (isMe(r.name));
+    if(reqFilter === "mine") return isMe(r.name);
     if(reqFilter === "pending") return st === "pending";
     if(reqFilter === "approved") return st === "approved";
     if(reqFilter === "denied") return st === "denied";
@@ -1628,7 +1742,7 @@ function viewShifts(){
   const open = shifts.filter(s => !s.cancelled && !s.claimedBy && s.date >= today);
   const claimed = shifts.filter(s => !s.cancelled && s.claimedBy && s.date >= today);
   const shiftCard = s => {
-    const mineOffer = me && s.name === me;
+    const mineOffer = isMe(s.name);
     const canPick = me && !mineOffer && !s.claimedBy && !s.cancelled;
     const state = !s.claimedBy ? "open" : s.approvedBy ? "confirmed" : "awaiting";
     return `<div class="shift">
@@ -1687,7 +1801,7 @@ function wire(root){
   const fN = root.querySelector("#f-name");
   if(fN){
     const saveDraft = () => lsSet("sto.draft", form);
-    fN.addEventListener("change", () => { if(!setMe(cleanName(fN.value))) fN.value = me; });
+    fN.addEventListener("change", () => { if(!setMe(cleanName(fN.value))) fN.value = me; else checkIdentity(); });
     root.querySelector("#f-type").addEventListener("change", e => { form.type = e.target.value === "PTO" ? "PTO" : "Unpaid"; saveDraft(); });
     root.querySelector("#f-role").addEventListener("change", e => { form.role = e.target.value === "Leadership" ? "Leadership" : "Budtender"; lsSet("sto.role", form.role); saveDraft(); });
     root.querySelector("#f-start").addEventListener("change", e => {
@@ -1799,6 +1913,7 @@ function setMe(name){
     toast("That name is no longer on the team board — see a manager.");
     return false;
   }
+  if(nameKey(v) !== nameKey(me)){ myAka = []; lsSet("sto.aka", myAka); }
   me = v;
   lsSet("sto.me", me);
   refreshIdentity();
@@ -1808,8 +1923,8 @@ function setMe(name){
 // ---------- actions ----------
 function needName(){
   if(me) return false;
-  toast("First, set your name (top right).");
-  openIdentity();
+  toast("First, tell us who you are.");
+  openSchedConfirm();
   return true;
 }
 async function submitRequest(){
@@ -1886,7 +2001,7 @@ async function cancelRequest(id){
 }
 async function deleteRequest(id){
   const r = requests.find(x => x.id === id); if(!r) return;
-  const whose = me && r.name === me ? "your" : firstName(r.name) + "'s";
+  const whose = isMe(r.name) ? "your" : firstName(r.name) + "'s";
   if(!confirm("Permanently delete " + whose + " " + fmtRange(r) + " request? This can't be undone.")) return;
   const st = statusOf(r);
   try{
@@ -1906,6 +2021,7 @@ async function deleteShift(id){
 }
 async function postShift(){
   if(needName()) return;
+  if(needSchedName(postShift)) return;
   const { date, startTime, endTime } = shiftForm;
   if(!DATE_RE.test(date||"")){ toast("Pick the shift date."); return; }
   if(date < todayStr()){ toast("That shift is in the past."); return; }
@@ -1927,6 +2043,7 @@ async function postShift(){
 }
 async function pickupShift(id){
   if(needName()) return;
+  if(needSchedName(() => pickupShift(id))) return;
   const s = shifts.find(x => x.id === id); if(!s || s.claimedBy) return;
   if(!confirm("Take " + firstName(s.name) + "'s " + fmtDay(s.date) + " shift (" + fmtTime(s.startTime) + "–" + fmtTime(s.endTime) + ")?")) return;
   try{
@@ -2012,7 +2129,10 @@ function openIdentity(){
       <input id="id-input" list="id-names" maxlength="40" value="${esc(me)}" placeholder="First and last name">
       <datalist id="id-names">${knownNames().map(n => `<option value="${esc(n)}"></option>`).join("")}</datalist>
     </div>
-    <button class="btn primary" id="id-save" style="width:100%">Save</button>`}
+    <button class="btn primary" id="id-save" style="width:100%">Save</button>
+    ${roster().length ? `<div class="hint" style="margin-top:9px; text-align:center">${onRoster(me)
+        ? `✓ Matched to the schedule as <b>${esc(onRoster(me).name)}</b>. `
+        : (me ? "Not matched to the schedule yet. " : "")}<button class="linkbtn" id="id-pick">Pick my name from the schedule</button></div>` : ""}`}
     ${isManager ? `<button class="btn quiet" id="id-team" style="width:100%; margin-top:10px">👥 Team access — remove someone who left</button>` : ""}
     ${offline || !auth ? "" : (mgrEmail ? `
     <div class="banner info" style="margin-top:16px; margin-bottom:0"><span>🔑</span>
@@ -2038,11 +2158,13 @@ function openIdentity(){
         const v = cleanName(inp.value);
         if(!v){ inp.focus(); return; }
         if(!setMe(v)){ inp.select(); return; }
-        ov.remove(); render();
+        ov.remove(); render(); checkIdentity();
       };
       ov.querySelector("#id-save").addEventListener("click", save);
       inp.addEventListener("keydown", e => { if(e.key === "Enter") save(); });
     }
+    const pk = ov.querySelector("#id-pick");
+    if(pk) pk.addEventListener("click", () => { ov.remove(); openSchedConfirm(); });
     const tm = ov.querySelector("#id-team");
     if(tm) tm.addEventListener("click", () => { ov.remove(); openTeamAccess(); });
     const si = ov.querySelector("#mgr-signin");
